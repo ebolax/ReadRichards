@@ -1,0 +1,81 @@
+#!/bin/bash
+# Package the native AppKit release locally. No Git or publishing operations.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+target=aarch64-apple-darwin
+./scripts/set-version.sh --check
+version=$(./scripts/set-version.sh)
+cargo build --locked --release --target "$target" --target-dir target
+name="readrichards-$version-macos-aarch64"
+output="$PWD/artifacts/$name"
+stage=$(mktemp -d "$PWD/target/appkit-release.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+app="$stage/image/ReadRichards.app"
+contents="$app/Contents"
+mkdir -p "$contents/MacOS" "$contents/Resources"
+install -m 755 "target/$target/release/readrichards" "$contents/MacOS/ReadRichards"
+cp LICENSE "$contents/Resources/LICENSE"
+iconset="$stage/ReadRichards.iconset"
+mkdir "$iconset"
+for size in 16 32 128 256 512; do
+  for scale in 1 2; do
+    suffix=""
+    if [[ $scale == 2 ]]; then suffix="@2x"; fi
+    sips -Z "$((size * scale))" assets/ReadRichards.png \
+      --out "$iconset/icon_${size}x${size}${suffix}.png" >/dev/null
+  done
+done
+iconutil -c icns "$iconset" -o "$contents/Resources/ReadRichards.icns"
+
+cat > "$contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>app.readrichards.reader.appkit</string>
+  <key>CFBundleName</key><string>ReadRichards</string>
+  <key>CFBundleExecutable</key><string>ReadRichards</string>
+  <key>CFBundleIconFile</key><string>ReadRichards.icns</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
+  <key>CFBundleVersion</key><string>${version%%-*}</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>PDF document</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key><array><string>com.adobe.pdf</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>
+PLIST
+
+plutil -lint "$contents/Info.plist"
+codesign --force --sign - "$app"
+codesign --verify --strict "$app"
+if [[ $(lipo -archs "$contents/MacOS/ReadRichards") != arm64 ]]; then
+  echo "Expected an Apple Silicon executable." >&2
+  exit 1
+fi
+
+# Both archives contain the same signed app. Only the DMG needs an install link.
+ditto -c -k --sequesterRsrc --keepParent "$app" "$stage/$name.zip"
+unzip -tq "$stage/$name.zip"
+ln -s /Applications "$stage/image/Applications"
+hdiutil create -quiet -volname "ReadRichards" -srcfolder "$stage/image" \
+  -fs HFS+ -format UDZO "$stage/$name.dmg"
+hdiutil verify -quiet "$stage/$name.dmg"
+
+# Leave other versions and unrelated files alone when rebuilding a release.
+mkdir -p "$output"
+if [[ -e "$output/ReadRichards.app" ]]; then
+  mv "$output/ReadRichards.app" "$stage/previous.app"
+fi
+mv "$app" "$output/"
+mv -f "$stage/$name.dmg" "$stage/$name.zip" "$output/"
+printf 'Local release ready in %s\n' "$output"

@@ -1,0 +1,11 @@
+/Koma-reference/
+/target/
+/artifacts/
+/.DS_Store
+/.idea
+/.vscode
+/.env
+/.env.*
+*.log
+AGENTS.md
+YAPILACAK.md
