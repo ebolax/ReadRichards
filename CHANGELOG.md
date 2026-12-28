@@ -20,8 +20,8 @@ The working tree targets version 0.2.2.
 - Consolidated native development into one root Cargo package with sources in `src/`. The build targets `aarch64-apple-darwin`.
 - Replaced the legacy release workflow with native macOS checks and artifact builds. Manual runs and version tags produce downloadable archives without publishing a release.
 - Kept the existing bundle identifier and application data directory. Window geometry and reader settings share `settings.json`. Existing Webtoon preferences open in Continuous mode with Page gap off.
-- Preserved the original Pixlox MIT notice in the repository and app bundle.
+- Updated the MIT copyright notice for ReadRichards in the repository and app bundle.
 
 ### Removed
 
-- Retired the Tauri reader, Koma core, browser demo, JavaScript dependencies, connectors, legacy fixtures and release tooling from the active project. The native reader currently supports PDF only.
+- Retired the Tauri reader, legacy core, browser demo, JavaScript dependencies, connectors, legacy fixtures and release tooling from the active project. The native reader currently supports PDF only.

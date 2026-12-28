@@ -99,6 +99,6 @@ The version script accepts prereleases such as `0.2.3-beta.1`. It updates Cargo.
 
 Stop builds before pruning. Without arguments, the cache script deletes older copies and keeps the newest hash per group plus entries written within two minutes. Use `--all` to delete the entire debug and release profiles, including the Apple Silicon target profiles. Both preview flags work with `--all`. Packages in `artifacts/` are preserved.
 
-## License and attribution
+## License
 
-ReadRichards is maintained independently under the [MIT License](LICENSE). The project originated from [Koma by Pixlox](https://github.com/Pixlox/Koma). The original copyright and permission notice remains in the repository and at `ReadRichards.app/Contents/Resources/LICENSE`.
+ReadRichards is licensed under the [MIT License](LICENSE). The app includes a copy at `ReadRichards.app/Contents/Resources/LICENSE`.
