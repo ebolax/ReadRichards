@@ -1,6 +1,6 @@
 [package]
 name = "readrichards"
-version = "0.2.3"
+version = "0.2.4"
 edition = "2024"
 rust-version = "1.101"
 description = "A native PDF reader for Apple Silicon Macs"
@@ -22,8 +22,8 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "std", "NSProcessInfo", "NSArray", "NSGeometry", "NSRunLoop", "NSDate", "NSNotification", "NSObject", "NSString", "NSURL",
 ] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
-    "std", "NSScrollView", "NSClipView", "NSSlider", "NSPopUpButton", "NSSegmentedControl", "NSAlert", "NSApplication", "NSButton", "NSButtonCell", "NSCell", "NSColor", "NSControl",
-    "NSFont", "NSGraphics", "NSImage", "NSImageView", "NSMenu", "NSMenuItem",
+    "std", "NSBox", "NSParagraphStyle", "NSWorkspace", "NSCursor", "NSEvent", "NSScrollView", "NSClipView", "NSSlider", "NSPopUpButton", "NSSegmentedControl", "NSAlert", "NSApplication", "NSButton", "NSButtonCell", "NSCell", "NSColor", "NSControl",
+    "NSFont", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageView", "NSMenu", "NSMenuItem",
     "NSSearchField", "NSOpenPanel", "NSPanel", "NSResponder", "NSRunningApplication", "NSSavePanel",
     "NSText", "NSTextField", "NSView", "NSWindow", "NSScreen", "objc2-core-foundation", "objc2-uniform-type-identifiers",
 ] }
@@ -36,6 +36,9 @@ name = "readrichards"
 path = "src/main.rs"
 harness = false
 
+[dev-dependencies]
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["CGEvent", "CGEventTypes"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["objc2-core-graphics"] }
 
 [profile.release]
 lto = "thin"

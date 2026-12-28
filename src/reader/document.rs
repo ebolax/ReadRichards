@@ -3,7 +3,7 @@ use super::Reader;
 use super::layout::Layout;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSView, NSWindow};
-use objc2_foundation::{NSRect, NSURL};
+use objc2_foundation::{NSPoint, NSRect, NSURL};
 
 pub(super) fn open(
     window: &NSWindow,
@@ -27,6 +27,12 @@ pub(super) trait DocumentReader {
     fn go(&self, page: usize);
     /// Apply the shared layout and navigate to its first visible page.
     fn layout(&self, layout: Layout);
+    /// Move the content between two window coordinates, constrained to the viewport.
+    fn pan(&self, _from: NSPoint, _to: NSPoint) {}
+    /// Scale around a point in the document view without navigating to the page top.
+    fn zoom_at(&self, _point: NSPoint, _ratio: f64) -> bool {
+        false
+    }
     fn wide(&self, _page: usize) -> bool {
         false
     }

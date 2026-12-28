@@ -19,6 +19,7 @@ use objc2_foundation::{
 };
 use objc2_uniform_type_identifiers::UTTypePDF;
 
+mod library;
 mod storage;
 use storage::Storage;
 mod menu;
@@ -26,11 +27,18 @@ mod reader;
 use reader::Reader;
 mod window;
 
+#[derive(Clone, Copy, PartialEq)]
+enum LibraryPolicy {
+    Register,
+    ExistingOnly,
+}
+
 struct State {
     storage: Rc<Storage>,
     window: OnceCell<Retained<NSWindow>>,
     reader: RefCell<Option<Retained<Reader>>>,
-    pending: RefCell<Option<Retained<NSURL>>>,
+    library: RefCell<Option<library::Library>>,
+    pending: RefCell<Option<(Retained<NSURL>, LibraryPolicy)>>,
 }
 
 define_class!(
@@ -44,6 +52,13 @@ define_class!(
     unsafe impl NSObjectProtocol for Delegate {}
 
     unsafe impl NSWindowDelegate for Delegate {
+        #[unsafe(method(windowDidResignKey:))]
+        fn resigned(&self, _: &NSNotification) {
+            if let Some(reader) = self.ivars().reader.borrow().as_ref() {
+                reader.end_mouse_input();
+            }
+        }
+
         #[unsafe(method(windowDidMove:))]
         fn moved(&self, _: &NSNotification) { self.save_window(); }
 
@@ -51,6 +66,8 @@ define_class!(
         fn resized(&self, _: &NSNotification) {
             if let Some(reader) = self.ivars().reader.borrow().as_ref() {
                 reader.resize();
+            } else {
+                self.refresh_library();
             }
             self.save_window();
         }
@@ -61,7 +78,12 @@ define_class!(
 
     unsafe impl NSApplicationDelegate for Delegate {
         #[unsafe(method(applicationWillTerminate:))]
-        fn terminating(&self, _: &NSNotification) { self.save_window(); }
+        fn terminating(&self, _: &NSNotification) {
+            if let Some(reader) = self.ivars().reader.borrow().as_ref() {
+                reader.end_mouse_input();
+            }
+            self.save_window();
+        }
 
         #[unsafe(method(applicationDidFinishLaunching:))]
         fn launched(&self, _: &NSNotification) {
@@ -69,14 +91,15 @@ define_class!(
             let app = NSApplication::sharedApplication(mtm);
             menu::install(&app, self, None);
             let window = self.ivars().window.get_or_init(|| window::create(self));
+            self.show_library();
             window.setDelegate(Some(ProtocolObject::from_ref(self)));
             window.makeKeyAndOrderFront(None);
             self.save_window();
             #[cfg(not(test))]
             app.activate();
             let pending = self.ivars().pending.take();
-            if let Some(url) = pending {
-                self.open(&url);
+            if let Some((url, policy)) = pending {
+                self.open_with_policy(&url, policy);
             }
             #[cfg(test)]
             {
@@ -87,7 +110,7 @@ define_class!(
 
         #[unsafe(method(application:openFile:))]
         fn open_file(&self, _: &NSApplication, path: &NSString) -> bool {
-            self.open(&NSURL::fileURLWithPath(path))
+            self.open_with_policy(&NSURL::fileURLWithPath(path), LibraryPolicy::ExistingOnly)
         }
 
         #[unsafe(method(applicationShouldTerminateAfterLastWindowClosed:))]
@@ -97,13 +120,45 @@ define_class!(
     }
 
     impl Delegate {
-        #[unsafe(method(returnToWelcome:))]
-        fn return_to_welcome(&self, _: &AnyObject) {
-            let Some(window)=self.ivars().window.get() else{return};
+        #[unsafe(method(returnToLibrary:))]
+        fn return_to_library(&self, _: &AnyObject) {
             if let Some(reader)=self.ivars().reader.take() {
                 reader.detach();
                 menu::install(&NSApplication::sharedApplication(self.mtm()),self,None);
-                window::show_welcome(window,self);
+                self.show_library();
+            }
+        }
+
+        #[unsafe(method(libraryAction:))]
+        fn library_action(&self, sender: &objc2_app_kit::NSControl) {
+            self.handle_library_action(sender.tag(), None);
+        }
+
+        #[unsafe(method(libraryMenuAction:))]
+        fn library_menu_action(&self, sender: &objc2_app_kit::NSMenuItem) {
+            if let Some(id) = sender.representedObject().and_then(|value| value.downcast::<objc2_foundation::NSNumber>().ok()) {
+                self.handle_library_action(sender.tag(), Some(id.as_i64()));
+            }
+        }
+
+        #[cfg(test)]
+        #[unsafe(method(answerRemoval:))]
+        fn answer_removal(&self, code: &objc2_foundation::NSNumber) {
+            NSApplication::sharedApplication(self.mtm()).stopModalWithCode(code.as_i64() as isize);
+        }
+
+        #[unsafe(method(loadCover:))]
+        fn load_cover(&self, _: Option<&AnyObject>) {
+            if let Some(library) = self.ivars().library.borrow_mut().as_mut() {
+                library.load_cover(self);
+            }
+        }
+
+        #[unsafe(method(addToLibrary:))]
+        fn add_to_library(&self, _: &AnyObject) {
+            let panel = self.add_panel();
+            if panel.runModal() == NSModalResponseOK {
+                self.import_selection(&panel.URLs());
             }
         }
 
@@ -111,7 +166,7 @@ define_class!(
         fn choose_document(&self, _: &AnyObject) {
             let panel = self.open_panel();
             if panel.runModal() == NSModalResponseOK && let Some(url) = panel.URL() {
-                self.open(&url);
+                self.open_with_policy(&url, LibraryPolicy::ExistingOnly);
             }
         }
     }
@@ -123,10 +178,21 @@ impl Delegate {
             storage: Rc::new(storage),
             window: OnceCell::new(),
             reader: RefCell::default(),
+            library: RefCell::default(),
             pending: RefCell::default(),
         });
         // SAFETY: NSObject's designated initializer takes no arguments.
         unsafe { msg_send![super(this), init] }
+    }
+
+    fn add_panel(&self) -> Retained<NSOpenPanel> {
+        let panel = self.open_panel();
+        panel.setAllowsMultipleSelection(true);
+        panel.setPrompt(Some(ns_string!("Add to Library")));
+        panel.setMessage(Some(ns_string!(
+            "Select one or more PDFs to add without opening them."
+        )));
+        panel
     }
 
     fn open_panel(&self) -> Retained<NSOpenPanel> {
@@ -150,9 +216,13 @@ impl Delegate {
     }
 
     fn open(&self, url: &NSURL) -> bool {
+        self.open_with_policy(url, LibraryPolicy::Register)
+    }
+
+    fn open_with_policy(&self, url: &NSURL, policy: LibraryPolicy) -> bool {
         let Some(window) = self.ivars().window.get() else {
             // Finder can send an open event before applicationDidFinishLaunching.
-            self.ivars().pending.replace(Some(url.retain()));
+            self.ivars().pending.replace(Some((url.retain(), policy)));
             return true;
         };
         let reader = match Reader::open(window, url) {
@@ -165,10 +235,11 @@ impl Delegate {
                 return false;
             }
         };
+        self.ivars().library.take();
         if let Some(old) = self.ivars().reader.replace(Some(reader.clone())) {
             old.detach();
         }
-        if let Err(error) = reader.track(&self.ivars().storage, url) {
+        if let Err(error) = reader.track(&self.ivars().storage, policy) {
             eprintln!("Could not save library entry: {error:#}");
         }
         menu::install(

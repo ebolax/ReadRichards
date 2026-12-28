@@ -27,6 +27,9 @@ fn action(
             Some(selector),
             &NSString::from_str(key),
         );
+        if key == "\u{1b}" {
+            item.setKeyEquivalentModifierMask(objc2_app_kit::NSEventModifierFlags::empty());
+        }
         if let Some(delegate) = target {
             item.setTarget(Some(delegate));
         }
@@ -51,11 +54,28 @@ pub(super) fn install(app: &NSApplication, delegate: &Delegate, reader: Option<&
     let file = submenu(&bar, "File");
     action(
         &file,
-        "Open PDF…",
+        "Open Document…",
         "o",
         sel!(chooseDocument:),
         Some(delegate),
     );
+    if reader.is_none() {
+        action(
+            &file,
+            "Add to Library…",
+            "O",
+            sel!(addToLibrary:),
+            Some(delegate),
+        );
+    } else {
+        action(
+            &file,
+            "Back to Library",
+            "\u{1b}",
+            sel!(returnToLibrary:),
+            Some(delegate),
+        );
+    }
     action(&file, "Close Window", "w", sel!(performClose:), None);
 
     let edit = submenu(&bar, "Edit");

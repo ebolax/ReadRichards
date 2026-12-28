@@ -20,7 +20,7 @@ pub struct Sidebar {
     pub scroll: Retained<NSScrollView>,
     toggle: Retained<NSButton>,
     close: Retained<NSButton>,
-    mode: Retained<NSPopUpButton>,
+    pub(super) mode: Retained<NSPopUpButton>,
     modes: Vec<Retained<NSButton>>,
     spacing: Retained<NSButton>,
     gap: Retained<NSSlider>,
@@ -276,6 +276,12 @@ impl Sidebar {
             awake: self.awake.state() == 1,
         }
     }
+    pub(super) fn sync_zoom(&self, zoom: u16) {
+        self.zoom.setDoubleValue(zoom.into());
+        self.zoom_label
+            .setStringValue(&NSString::from_str(&format!("{zoom}%")));
+    }
+
     pub fn sync(&self, p: Preferences, rtl: bool) {
         self.mode.selectItemAtIndex(p.mode as isize);
         for (i, b) in self.modes.iter().enumerate() {
@@ -296,9 +302,7 @@ impl Sidebar {
         ] {
             b.setState(value.into());
         }
-        self.zoom.setDoubleValue(p.zoom.into());
-        self.zoom_label
-            .setStringValue(&NSString::from_str(&format!("{}%", p.zoom)));
+        self.sync_zoom(p.zoom);
         self.gap.setEnabled(p.spacing);
         self.gap.setDoubleValue(p.gap.into());
         self.gap_label

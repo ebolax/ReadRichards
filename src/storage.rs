@@ -30,6 +30,17 @@ struct Settings {
     extra: serde_json::Map<String, serde_json::Value>,
 }
 
+#[derive(Debug)]
+pub struct Entry {
+    pub id: i64,
+    pub path: PathBuf,
+    pub page: usize,
+    pub pages: usize,
+    pub last_opened: Option<String>,
+    pub favorite: bool,
+    pub hidden: bool,
+}
+
 pub struct Storage {
     settings: PathBuf,
     db: Connection,
@@ -69,10 +80,76 @@ impl Storage {
             ",
             )?;
         }
+        // Additive extension for existing version 1 libraries.
+        db.execute_batch(
+            "CREATE TABLE IF NOT EXISTS library_flags (
+            document_id INTEGER PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+            favorite INTEGER NOT NULL DEFAULT 0,
+            hidden INTEGER NOT NULL DEFAULT 0
+        )",
+        )?;
         Ok(Self {
             settings: dir.join("settings.json"),
             db,
         })
+    }
+
+    pub fn entries(&self) -> Result<Vec<Entry>> {
+        let mut query = self.db.prepare(
+            "SELECT d.id, d.path, coalesce(p.page,1), d.page_count,
+                    datetime(d.last_opened_at,'localtime'), coalesce(f.favorite,0), coalesce(f.hidden,0)
+             FROM documents d LEFT JOIN reading_progress p ON p.document_id=d.id
+             LEFT JOIN library_flags f ON f.document_id=d.id
+             ORDER BY d.last_opened_at DESC, d.id DESC")?;
+        Ok(query
+            .query_map([], |r| {
+                Ok(Entry {
+                    id: r.get(0)?,
+                    path: PathBuf::from(r.get::<_, String>(1)?),
+                    page: r.get(2)?,
+                    pages: r.get(3)?,
+                    last_opened: r.get(4)?,
+                    favorite: r.get(5)?,
+                    hidden: r.get(6)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn add_documents(&self, documents: &[(PathBuf, usize)]) -> Result<usize> {
+        let tx = self.db.unchecked_transaction()?;
+        let mut added = 0;
+        {
+            // Version 1 requires a non-null timestamp. Empty means never opened.
+            // Only Reader creates reading_progress or updates existing records.
+            let mut insert = tx.prepare(
+                "INSERT INTO documents(path,page_count,last_opened_at)
+                VALUES (?1,?2,'') ON CONFLICT(path) DO NOTHING",
+            )?;
+            for (path, pages) in documents {
+                let path = path.to_str().context("Document path is not UTF-8")?;
+                added += insert.execute(params![path, pages])?;
+            }
+        }
+        tx.commit()?;
+        Ok(added)
+    }
+
+    pub fn remove_document(&self, id: i64, path: &Path) -> Result<()> {
+        // Foreign keys remove progress and flags in the same statement.
+        let path = path.to_str().context("Document path is not UTF-8")?;
+        self.db.execute(
+            "DELETE FROM documents WHERE id=?1 AND path=?2",
+            params![id, path],
+        )?;
+        Ok(())
+    }
+
+    pub fn save_flags(&self, id: i64, favorite: bool, hidden: bool) -> Result<()> {
+        self.db.execute("INSERT INTO library_flags(document_id,favorite,hidden) VALUES (?1,?2,?3)
+            ON CONFLICT(document_id) DO UPDATE SET favorite=excluded.favorite,hidden=excluded.hidden",
+            params![id,favorite,hidden])?;
+        Ok(())
     }
 
     fn settings(&self) -> Result<Settings> {
@@ -147,17 +224,36 @@ impl Storage {
         Ok(())
     }
 
+    pub fn contains_document(&self, path: &Path) -> Result<bool> {
+        let path = path.to_str().context("Document path is not UTF-8")?;
+        Ok(self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM documents WHERE path=?1)",
+            [path],
+            |row| row.get(0),
+        )?)
+    }
+
     pub fn open_document(self: &Rc<Self>, path: &Path, pages: usize) -> Result<Progress> {
+        self.open_document_at(path, pages, None)
+    }
+
+    // An explicit page registers the active Reader without resetting its position.
+    pub fn open_document_at(
+        self: &Rc<Self>,
+        path: &Path,
+        pages: usize,
+        current: Option<usize>,
+    ) -> Result<Progress> {
         let path = path.to_str().context("Document path is not UTF-8")?;
         let tx = self.db.unchecked_transaction()?;
         let id: i64 = tx.query_row(
-            "INSERT INTO documents(path, page_count, last_opened_at) VALUES (?1, ?2, CURRENT_TIMESTAMP)
+            "INSERT INTO documents(path, page_count, last_opened_at) VALUES (?1, ?2, strftime('%Y-%m-%d %H:%M:%f','now'))
              ON CONFLICT(path) DO UPDATE SET page_count=excluded.page_count, last_opened_at=excluded.last_opened_at
              RETURNING id", params![path,pages], |r| r.get(0))?;
         let page: usize = tx.query_row(
-            "INSERT INTO reading_progress(document_id, page, updated_at) VALUES (?1, 1, CURRENT_TIMESTAMP)
-             ON CONFLICT(document_id) DO UPDATE SET page=min(page, ?2)
-             RETURNING page", params![id,pages], |r| r.get(0))?;
+            "INSERT INTO reading_progress(document_id, page, updated_at) VALUES (?1, coalesce(?3, 1), CURRENT_TIMESTAMP)
+             ON CONFLICT(document_id) DO UPDATE SET page=coalesce(?3, min(page, ?2))
+             RETURNING page", params![id,pages,current], |r| r.get(0))?;
         tx.commit()?;
         Ok(Progress {
             store: self.clone(),
@@ -250,6 +346,32 @@ impl Storage {
                 .page(),
             1
         );
+        let entries = store.entries()?;
+        assert_eq!(entries.len(), 2);
+        let id = entries.iter().find(|e| e.path == path).unwrap().id;
+        store.save_flags(id, true, true)?;
+        assert_eq!(store.add_documents(&[(path.to_owned(), 15)])?, 0);
+        let original = entries.iter().find(|e| e.id == id).unwrap();
+        let entries = Self::open(&root)?.entries()?;
+        assert!(entries.iter().any(|e| e.id == id
+            && e.favorite
+            && e.hidden
+            && e.page == 2
+            && e.pages == 2
+            && e.last_opened == original.last_opened));
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.id != id && !e.favorite && !e.hidden && e.page == 1)
+        );
+        store.remove_document(id, Path::new("/other/document.pdf"))?;
+        assert_eq!(store.entries()?.len(), 2);
+        store.remove_document(id, path)?;
+        let remaining = Self::open(&root)?.entries()?;
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].path, Path::new("/other/document.pdf"));
+        assert_eq!(store.open_document(path, 5)?.page(), 1);
+        assert!(store.entries()?.iter().all(|e| !e.favorite && !e.hidden));
         fs::write(
             &store.settings,
             r#"{"reader":{"mode":"Webtoon","spacing":true,"zoom":150,"extra":7}}"#,

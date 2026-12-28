@@ -1,86 +1,197 @@
-<img src="assets/ReadRichards.png" width="112" alt="ReadRichards app icon">
+[![ReadRichards screenshot](screenshot3.png)](screenshot3.png)
+
+[![ReadRichards screenshot](screenshot1.png)](screenshot1.png)
+
+[![ReadRichards screenshot](screenshot2.png)](screenshot2.png)
 
 # ReadRichards
 
-ReadRichards is a native PDF reader for Apple Silicon Macs running macOS 14 Sonoma or later. It opens local documents in place, remembers reading progress and uses PDFKit for text selection and search.
+<img src="assets/ReadRichards.png" width="128" alt="ReadRichards app icon">
 
-## Build and run
+ReadRichards is a native PDF reader for Apple Silicon Macs running macOS 14 Sonoma or later. It uses Rust, AppKit and PDFKit. Browse a local collection, resume a book or open a PDF for a single reading session. Files stay in their original locations.
 
-Install Xcode developer tools and a native ARM64 Rust toolchain (1.101 or later). The Cargo package and executable are both named `readrichards`. The project targets `aarch64-apple-darwin` through [Cargo configuration](.cargo/config.toml). Run these commands from the repository root.
+[Getting started](#getting-started) · [Library](#library) · [Reader](#reader) · [Keyboard and mouse](#keyboard-and-mouse) · [Build and run](#build-and-run) · [Diagnostics](#diagnostics) · [Local packaging](#local-packaging)
 
-```sh
-cargo run --locked
-cargo run --locked --bin readrichards -- "/path/to/document.pdf"
-```
+## Getting started
 
-Choose **File → Open PDF…** (Command-O) to view a local, unlocked PDF. The app displays one document at a time. A successful open replaces the current document. Cancelling the dialog or choosing an unreadable file keeps the current document and the last successful path. The next Open PDF dialog starts in that document’s folder, even after restarting the app. If the folder is missing, macOS chooses the starting location. Closing the window quits the app.
+ReadRichards opens to **Home** in the Library. Library and Reader share one window. You can read one local, unlocked PDF at a time. The app currently supports PDF only and has no link import.
 
-PDF is the only supported format. [The shared reader](src/reader.rs) handles navigation and search controls. [The PDFKit backend](src/reader/pdf.rs) implements the [document interface](src/reader/document.rs).
+The two buttons at the top right serve different purposes. The folder button **Open Document** is on the left. The accent-colored **＋ Add to Library** button is on the right. The book buttons act on documents already in your collection.
 
-## Reading a PDF
+| Action | What opens | What ReadRichards remembers |
+| --- | --- | --- |
+| **Open Document** or **File → Open Document…** (⌘O) | One PDF opens immediately in Reader. | An unlisted PDF stays outside the Library and has no saved page. A listed PDF resumes and saves progress as usual. |
+| **Add to Library** or **File → Add to Library…** (⇧⌘O) | Choose one or more PDFs and stay in Library. | New paths appear as **Unread**. Existing paths keep their progress, favorites and hidden status. |
+| **Open in Reader** or double-click a cover | The selected Library document. | Starts on page 1 or resumes the saved page. |
+| **Continue Reading** | The document shown on the featured card. | Resumes its saved page. |
+| Open a PDF from Finder | Reader opens directly, including when the app starts. | As with ⌘O, only existing Library entries resume and save progress automatically. |
+| **Add to Library** in Reader | The current PDF stays open on the same page. | Saves the current page and tracks subsequent reading progress. |
+| Pass a PDF path on the command line | The supplied PDF opens in Reader. | A successful open registers a new path or resumes an existing entry. |
 
-Use the top-left arrow to return to the welcome screen. The bottom bar lets you drag to a page, enter its number or step through the current layout. Choose a mode from the top menu or open **Reader Settings** on the right.
+For an unlisted PDF, the Reader toolbar shows **＋ Add to Library** beside the back button. In a narrow window, look for **＋**. Click once to add the open PDF without a file picker. The button disappears when the entry is saved. If you leave Reader without adding the PDF, it stays outside Library.
 
-| Mode | Navigation |
+**Try it.** Add two PDFs, open the first and go to page 3. Press **Esc** to return to Home. Choose **Continue Reading** to resume on page 3. The second PDF remains unread. Open a third, unlisted PDF with ⌘O and press Esc. Your Library still has only the first two entries. Open the third PDF from Finder, go to page 2 and click **Add to Library** in Reader. Press Esc to see all three entries. Reopening the third PDF from Finder resumes on page 2.
+
+Both file pickers start in the folder of the last successfully opened document when that folder still exists. This works across restarts, including after opening an unlisted PDF. Adding files alone leaves the remembered folder unchanged. Cancelling the picker or failing to open a replacement keeps the current document and the last successful path.
+
+## Library
+
+### Browse and search
+
+| Collection | Contents |
 | --- | --- |
-| Single page | Move one sheet at a time. |
-| Spreads | Read the cover alone, then pages 2–3, 4–5 and so on. A sheet wider than 1.15 times its height stands alone and restarts pairing. |
-| Panel focus | Step through four fixed regions per page, starting at the top in reading order. |
-| Continuous | Scroll vertically. Turn off **Page gap** for uninterrupted reading. This is the default mode. |
+| **Home** | Highlights the most recently opened book in progress, falling back to the first visible entry. **Recently added** shows the latest additions. |
+| **Library** | All non-hidden entries, newest additions first. |
+| **Continue** | Documents whose saved page is past the first page and before the last. |
+| **Favorites** | Visible documents marked as favorites. |
+| **Hidden** | Documents excluded from every other collection. |
 
-**Reader Settings** controls page spacing, direction, fit, zoom (25–500%), the page number overlay and display sleep while reading. Automatic direction uses the PDF viewer preference and falls back to left to right. Right-to-left mode reverses the slider, arrow positions, spread order and focus order.
+**Search your library** filters the current collection by filename or path as you type. Matching ignores case. Switching collections clears the query. To search the text inside a PDF, open it and press ⌘F.
 
-Smart fit uses page width for scrolling, the full sheet for paginated reading and a closer view for focus regions. Choose Page, Width or Height to override it. Trim margins adds 3.5% magnification. Wide pages can stay intact, advance in two halves or turn clockwise. Panel focus keeps its four steps. These display changes never write to the PDF.
+The grid shows up to 12 documents at a time. Use **Previous** and **Next** for larger collections. ReadRichards loads first-page covers on demand. Cards show page counts, unread or favorite indicators and progress. Select a cover to inspect the document. A wide window shows the details panel on the right with the last opening time and file location. Smaller windows put the selected document and its actions above the grid. At narrow widths, the collection buttons move into a row.
+
+### Manage documents
+
+Use the details panel or right-click a cover, title or page-count label. **The context menu acts on the document you clicked**, even if another document is selected in the panel.
+
+| Action | Result |
+| --- | --- |
+| **Open in Reader** | Opens the document at its saved page. |
+| **Add to Favorites** / **Remove from Favorites** | Toggles the favorite mark. The panel uses **Favorite** and **♥ Favorited**. |
+| **Hide** / **Unhide** | Moves the entry into or out of Hidden. Progress and favorite status survive. |
+| **Reveal in Finder** | Shows the original PDF in Finder. The panel calls this **Reveal**. |
+| **Remove from Library…** | Asks for confirmation and shows the full path. Confirming clears the entry, progress and flags. **The PDF stays on disk.** |
+
+Choose **Hide** to keep a book and its reading position out of the other collections. Choose **Remove from Library…** to forget the entry. Cancelling removal leaves everything intact. Adding a removed PDF again creates an unread entry.
+
+### Duplicate, unavailable and invalid files
+
+- ReadRichards identifies documents by path. Two files named `Issue 1.pdf` in different folders have independent progress. Adding a moved file at its new path creates a separate entry.
+- Adding a batch skips duplicates, including hidden entries. If some PDFs are locked, unreadable or empty, valid files are still added. The alert reports failures and lists up to five examples.
+- A missing PDF remains listed as **File unavailable**. You can still change its flags or remove the entry. Restore the file at its original path to use that entry again. If the replacement has fewer pages, Reader resumes at the last available page.
+
+## Reader
+
+Press **Esc**, use **Back to Library (Esc)** at the top left or choose **File → Back to Library** (⎋). Narrow windows show a back arrow and **Esc**. Closing the window with ⌘W quits the app. Use Esc to keep the Library open.
+
+Use the bottom slider or enter a page number to jump directly to a page. The toolbar buttons and navigation keys move one step in the current layout. Choose a mode in the toolbar or open **Reader Settings** on the right.
+
+| Mode | One navigation step |
+| --- | --- |
+| **Single page** | Move one page, or one half of a wide page when Split is active. |
+| **Spreads** | Read the cover alone, then pages 2–3, 4–5 and so on. A sheet wider than 1.15 times its height stands alone and restarts pairing. |
+| **Panel focus** | Visit four fixed regions of each page, starting at the top in reading order. |
+| **Continuous** | Scroll vertically or use the navigation keys to turn pages. This is the default mode. Turn off Page gap for uninterrupted scrolling. |
+
+### Keyboard and mouse
 
 | Action | Shortcut or control |
 | --- | --- |
-| Previous or next page | ⌘[ or ⌘] and the left and right toolbar buttons |
-| Jump to a page | ⌘L, enter a number from 1 through the page count, then press Return |
-| First or last page | Go → First Page or Last Page |
-| Select text | Drag across text, or use ⇧⌘A to select the current page's text |
-| Copy the selection | ⌘C when permitted by the document |
-| Find in the document | ⌘F, type a query, then press Return |
+| Return to Library | Esc |
+| Next page or layout step | →, ↓, Page Down or ⌘] |
+| Previous page or layout step | ←, ↑, Page Up or ⌘[ |
+| Jump to a page | ⌘L, enter a number from 1 through the page count and press Return |
+| First or last page | **Go → First Page** or **Go → Last Page** |
+| Pan | Hold ⌘ and drag with the left mouse button |
+| Zoom around the pointer | Hold ⌘ and scroll over the document |
+| Fit the current page or spread | Hold ⌘ and press the middle mouse button or scroll wheel |
+| Select text | Drag across text or use ⇧⌘A to select the current page’s text |
+| Copy selected text | ⌘C when the PDF permits copying |
+| Search the document | ⌘F, type a query and press Return |
 | Search for selected text | ⌘E |
 | Next or previous match | ⌘G or ⇧⌘G, or the down and up buttons |
-| Clear results | Edit → Clear Search or the search field's clear button |
+| Clear results | **Edit → Clear Search** or the search field’s clear button |
 
-ReadRichards never performs OCR. Search and selection use only text already present in the PDF. Image-only pages remain viewable.
+With the document focused, pressing → on the cover in Spreads moves to pages 2–3. In Panel focus the same key advances to the next region. The six navigation keys keep their directions in right-to-left mode. They stop at the ends of the document. Text fields retain their editing keys.
 
-The page number follows scrolling. Search ignores case, highlights matches, and wraps at both ends. A plus sign after the result count means the scan is still running. Submitting a new query cancels the previous scan. Search highlights are temporary and never modify the PDF.
+**Inspect a detail.** Point at it and hold ⌘ while scrolling to zoom in. Hold ⌘ and drag to reposition the enlarged page. The page follows the pointer until it reaches a scroll boundary. Release the mouse button to finish. Command-middle-click fits the page or spread into the reading area while keeping the current layout. Ordinary scrolling and text selection remain available without ⌘.
 
-## Development checks
+### Reader Settings
+
+Reader Settings is a sidebar in the document window. Its preferences apply across documents and launches. Reading progress is saved separately for each Library path.
+
+| Setting | Behavior |
+| --- | --- |
+| **Page gap** | Show or hide spacing and set the gap from 0 to 64 points. |
+| **Direction** | Auto reads the PDF viewer preference and defaults to left to right. Right to left reverses the slider, toolbar arrow positions, spread order and focus order. |
+| **Fit** | Smart uses page width for Continuous, the full page for ordinary paginated views and a closer view for focus regions. Choose Page, Width or Height to override the base fit. |
+| **Zoom** | Adjust from 25% to 500% with the slider, −/+, reset or the 100%, 150%, 200% and 300% presets. Command-scroll updates the same value. |
+| **Trim margins** | Adds 3.5% magnification without cropping the PDF. |
+| **Wide pages** | Keep the full page, Split it into two steps or Rotate it clockwise. Panel focus retains four steps. |
+| **Page number** | Toggle the overlay showing the page, spread or current region. |
+| **Keep screen awake** | Prevent display sleep while reading. Returning to Library releases the request. |
+
+Zoom is relative to the active fit. Command-middle-click selects **Page** and adjusts zoom to compensate for panel focus, split pages and margin trimming. The resulting zoom can be below 100%. These display changes never write to the PDF.
+
+### Text search and Live Text
+
+Search ignores case, highlights matches temporarily and wraps at both ends. A plus sign after the result count means the scan is still running. Submitting a new query cancels the previous scan. The page indicator follows scrolling and navigation between matches.
+
+PDFKit can use Apple’s built-in Live Text on demand for text in PDF images. For example, you may be able to find a printed word on a scanned page with ⌘F even when the PDF has no embedded text. Recognition varies by page. ReadRichards relies on PDFKit for this feature and includes no separate OCR engine.
+
+## Settings and library data
+
+Cargo launches, direct executable launches and the packaged app share `~/Library/Application Support/org.ebolax.readrichards/` for the current macOS account.
+
+- **`settings.json`** stores the normal window frame in points, global preferences under `reader` and the last successfully opened path under `last_document`. Updates preserve unknown keys and replace the file atomically. Invalid JSON is left untouched. Older Webtoon preferences load as Continuous with Page gap off.
+- **`library.sqlite3`** stores paths, page counts and last-opened times in `documents`. The first successful Reader open of a listed PDF creates its `reading_progress` row. Progress stores a one-based page number. The `library_flags` table holds favorite and hidden status. Existing reading history appears in the Library automatically.
+
+The Library stores references to the original files. Removing a Library entry does not clear the last successful picker location. Opening an unlisted PDF from Finder or with ⌘O still updates that location and uses the same global Reader Settings.
+
+## Build and run
+
+Install Xcode developer tools and native ARM64 Rust 1.101 or later. Both the Cargo package and executable are named `readrichards`. The [Cargo configuration](.cargo/config.toml) targets `aarch64-apple-darwin` and sets the minimum macOS version to 14.0. Run these commands from the repository root.
+
+```sh
+cargo run --locked --bin readrichards
+cargo run --locked --bin readrichards -- "/path/to/document.pdf"
+```
+
+The first command opens Library Home. The second registers the supplied PDF and opens Reader. To read an unlisted PDF without registering it, open it from Finder or use ⌘O.
+
+### Diagnostics
+
+Cargo launches are quiet by default. The [runner](scripts/run-reader.sh) suppresses both application output streams, including runtime errors and messages from PDFKit, Vision and Core Graphics. Build errors remain visible. Pass `--logs` after Cargo’s `--` separator when investigating a problem.
+
+```sh
+cargo run --bin readrichards -- --logs
+cargo run --bin readrichards -- --logs "/path/to/document.pdf"
+cargo run -v --bin readrichards -- --logs
+```
+
+The last command also enables verbose Cargo output. The environment override `READRICHARDS_RAW_LOGS=1` still works. Tests, direct executable launches and packaged apps bypass the runner’s redirection. The runner controls terminal output only. It leaves Live Text, PDF permissions and decoding behavior unchanged.
+
+### Development checks
 
 ```sh
 ./scripts/set-version.sh --check
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
+cargo build --locked --bin readrichards
 cargo test --locked
 ```
 
-The [smoke test](src/smoke.rs) requires a graphical macOS session. It opens a temporary PDF and checks the file picker, reading modes, search, selection, document replacement, JSON settings and SQLite page restoration. Ordinary launches use your real settings and library.
+The [AppKit smoke test](src/smoke.rs) needs a graphical macOS session. It creates temporary PDFs, settings and a database. It exercises Library import, duplicate paths, removal, shortcuts, mouse gestures, reading layouts, search, document replacement and page restoration. The invalid-file test can trigger a Core Graphics diagnostic. Check the test result and exit status. Ordinary launches use your real settings and Library.
+
+The [Library](src/library.rs) and [Reader](src/reader.rs) share the [application window](src/window.rs). The [PDFKit backend](src/reader/pdf.rs) implements the [document interface](src/reader/document.rs). [Storage](src/storage.rs) manages settings and reading history.
 
 ## Local packaging
 
-Run `./scripts/build-appkit.sh` from the repository root to build a local release. The script reads the Cargo version and writes three files to `artifacts/readrichards-<version>-macos-aarch64/`. The 0.2.2 build creates the following files.
+Run the [packaging script](scripts/build.sh) from the repository root. Rebuilding replaces the current version’s outputs and preserves other versions.
+
+```sh
+./scripts/build.sh
+```
+
+The script checks that the package versions in `Cargo.toml` and `Cargo.lock` agree, then runs a locked release build for `aarch64-apple-darwin`. For 0.2.4 it creates these outputs under `artifacts/readrichards-0.2.4-macos-aarch64/`.
 
 - `ReadRichards.app`
-- `readrichards-0.2.2-macos-aarch64.dmg` with an Applications shortcut
-- `readrichards-0.2.2-macos-aarch64.zip` containing the app bundle
+- `readrichards-0.2.4-macos-aarch64.dmg` with an Applications shortcut
+- `readrichards-0.2.4-macos-aarch64.zip` containing the app bundle
 
-Rebuilding replaces the same version's outputs and preserves other versions. The script uses ad hoc signing and skips notarization and publishing.
+The script installs `target/aarch64-apple-darwin/release/readrichards` as `ReadRichards.app/Contents/MacOS/ReadRichards`, converts the [app icon](assets/ReadRichards.png) to ICNS and includes the MIT license. The bundle identifier remains `app.readrichards.reader.appkit`.
 
-The packaging script installs `target/aarch64-apple-darwin/release/readrichards` as `ReadRichards.app/Contents/MacOS/ReadRichards`. The bundle identifier is `app.readrichards.reader.appkit`. The packaging script converts [the app icon](assets/ReadRichards.png) to ICNS using macOS tools.
-
-The [GitHub workflow](.github/workflows/ci.yml) runs checks on pushes and pull requests. Manual runs and matching version tags such as `v0.2.2` also upload the ZIP and DMG as workflow artifacts. The workflow does not publish releases.
-
-## Settings and library
-
-Cargo runs, direct executable launches and the packaged app share `~/Library/Application Support/org.ebolax.readrichards/` for the current macOS account.
-
-- `settings.json` stores the normal window frame, shared reader preferences under `reader` and the last successfully opened file path under `last_document`. Updates preserve unknown keys and replace the file atomically. Invalid JSON is left untouched.
-- `library.sqlite3` stores document paths, page counts and last-opened times in `documents`. The `reading_progress` table stores the last page (starting at 1) and update time per document.
-
-Opening a document successfully registers it automatically. Reopening the same path resumes the saved page. If the document has fewer pages, the reader uses the last available page. Moving a file creates a separate entry when opened at its new path. The library does not copy document contents. The app has no library browser or separate application preferences window yet.
+The script verifies the ad hoc signature, ARM64 architecture, ZIP and DMG. Notarization and publication are separate steps.
 
 ## Version and cache maintenance
 
@@ -89,16 +200,16 @@ Run these commands from the repository root on macOS.
 ```sh
 ./scripts/set-version.sh                 # Print the current package version
 ./scripts/set-version.sh --check         # Check Cargo.toml and Cargo.lock
-# ./scripts/set-version.sh 0.2.3         # Example version change
+# ./scripts/set-version.sh 0.2.5         # Example version change
 ./scripts/target-diet.sh --report        # Estimate eligible cache size
 ./scripts/target-diet.sh --dry-run       # List candidates without deleting files
 ./scripts/target-diet.sh --keep 2        # Prune older copies, retaining two per group
 ```
 
-The version script accepts prereleases such as `0.2.3-beta.1`. It updates Cargo.toml and Cargo.lock using the local Cargo cache. Run `cargo fetch --locked` first if that cache is empty. Run `./scripts/build-appkit.sh` separately to package the new version.
+The version script accepts prereleases such as `0.2.5-beta.1`. It updates Cargo.toml and Cargo.lock using the local Cargo cache. Run `cargo fetch --locked` first if that cache is empty. Run `./scripts/build.sh` separately to package the new version.
 
 Stop builds before pruning. Without arguments, the cache script deletes older copies and keeps the newest hash per group plus entries written within two minutes. Use `--all` to delete the entire debug and release profiles, including the Apple Silicon target profiles. Both preview flags work with `--all`. Packages in `artifacts/` are preserved.
 
 ## License
 
-ReadRichards is licensed under the [MIT License](LICENSE). The app includes a copy at `ReadRichards.app/Contents/Resources/LICENSE`.
+ReadRichards is maintained by ebolax and distributed under the [MIT License](LICENSE). The app includes a copy at `ReadRichards.app/Contents/Resources/LICENSE`.

@@ -14,8 +14,10 @@ mod document;
 pub(crate) mod layout;
 mod sidebar;
 use layout::{Direction, Layout, Mode, Preferences, Wide};
+mod mouse;
 mod pdf;
 use document::{DocumentReader, ReaderCapabilities};
+pub(crate) use pdf::load_pdf;
 mod controls;
 #[cfg(test)]
 mod smoke;
@@ -24,10 +26,12 @@ use controls::Controls;
 pub(super) struct State {
     document: Box<dyn DocumentReader>,
     controls: Controls,
+    path: Option<std::path::PathBuf>,
     progress: OnceCell<Progress>,
     storage: OnceCell<Rc<Storage>>,
     prefs: Cell<Preferences>,
     step: Cell<usize>,
+    mouse: mouse::MouseState,
     spreads: RefCell<Vec<usize>>,
     rendering: Cell<bool>,
     activity: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
@@ -45,6 +49,25 @@ define_class!(
     unsafe impl NSObjectProtocol for Reader {}
 
     impl Reader {
+        #[unsafe(method(addCurrentDocument:))]
+        fn add_current_document(&self, _: &AnyObject) {
+            let s = self.ivars();
+            let (Some(storage), Some(path)) = (s.storage.get(), s.path.as_deref()) else { return };
+            if s.progress.get().is_some() { return; }
+            match storage.open_document_at(path, s.document.page_count(), Some(self.page())) {
+                Ok(progress) => {
+                    let _ = s.progress.set(progress);
+                    s.controls.show_add(false);
+                }
+                Err(error) => {
+                    let alert = objc2_app_kit::NSAlert::new(self.mtm());
+                    alert.setMessageText(ns_string!("Could not add this PDF to Library"));
+                    alert.setInformativeText(&NSString::from_str(&format!("{error:#}")));
+                    alert.runModal();
+                }
+            }
+        }
+
         #[unsafe(method(previousPage:))]
         fn previous_page(&self, _: &AnyObject) { self.turn(false); }
 
@@ -62,9 +85,12 @@ define_class!(
             let s = self.ivars();
             let prefs = s.controls.sidebar.read(sender);
             self.configure(prefs);
-            if let Some(storage) = s.storage.get() && let Err(e) = storage.save_reader(prefs) {
-                eprintln!("Could not save reader settings: {e:#}");
-            }
+            self.save_preferences();
+        }
+
+        #[unsafe(method(saveWheelZoom:))]
+        fn save_wheel_zoom(&self, _: Option<&AnyObject>) {
+            self.flush_zoom();
         }
 
         #[unsafe(method(scrub:))]
@@ -169,10 +195,12 @@ impl Reader {
         let this = Self::alloc(mtm).set_ivars(State {
             document,
             controls,
+            path: url.to_file_path(),
             progress: OnceCell::new(),
             storage: OnceCell::new(),
             prefs: Cell::default(),
             step: Cell::default(),
+            mouse: mouse::MouseState::default(),
             spreads: RefCell::new(vec![1]),
             rendering: Cell::default(),
             activity: RefCell::default(),
@@ -183,6 +211,7 @@ impl Reader {
         let reader: Retained<Self> = unsafe { msg_send![super(this), init] };
         let s = reader.ivars();
         s.controls.bind(&reader);
+        s.controls.resize_header(frame.size.width);
         window.setContentView(Some(&root));
 
         s.document.attach(&reader);
@@ -200,15 +229,21 @@ impl Reader {
     }
 
     // Register only after validation and detaching the previous reader.
-    pub(super) fn track(&self, storage: &Rc<Storage>, url: &NSURL) -> anyhow::Result<()> {
-        let path = url
-            .to_file_path()
+    pub(super) fn track(
+        &self,
+        storage: &Rc<Storage>,
+        policy: crate::LibraryPolicy,
+    ) -> anyhow::Result<()> {
+        let path = self
+            .ivars()
+            .path
+            .as_deref()
             .ok_or_else(|| anyhow::anyhow!("Expected a file URL"))?;
         let s = self.ivars();
         s.storage
             .set(storage.clone())
             .map_err(|_| anyhow::anyhow!("Already tracking this document"))?;
-        if let Err(error) = storage.save_last_document(&path) {
+        if let Err(error) = storage.save_last_document(path) {
             eprintln!("Could not save the last document path: {error:#}");
         }
         match storage.reader_preferences() {
@@ -216,7 +251,11 @@ impl Reader {
             Err(e) => eprintln!("Could not read reader settings: {e:#}"),
             _ => {}
         }
-        let progress = storage.open_document(&path, s.document.page_count())?;
+        if policy == crate::LibraryPolicy::ExistingOnly && !storage.contains_document(path)? {
+            s.controls.show_add(true);
+            return Ok(());
+        }
+        let progress = storage.open_document(path, s.document.page_count())?;
         if progress.page() != self.page() {
             self.go(progress.page());
         }
@@ -226,6 +265,7 @@ impl Reader {
     }
 
     pub(super) fn detach(&self) {
+        self.end_mouse_input();
         self.keep_awake(false);
         self.ivars().document.detach();
     }
@@ -288,6 +328,7 @@ impl Reader {
             return;
         };
         let size = root.bounds().size;
+        s.controls.resize_header(size.width);
         s.controls.sidebar.resize();
         let width = size.width
             - if s.controls.sidebar.scroll.isHidden() {
@@ -362,6 +403,50 @@ impl Reader {
             steps,
             rotate: wide && prefs.wide == Wide::Rotate,
         }
+    }
+
+    pub(super) fn handle_navigation_key(
+        &self,
+        window: &NSWindow,
+        event: &objc2_app_kit::NSEvent,
+    ) -> bool {
+        use objc2_app_kit::{
+            NSDownArrowFunctionKey as DOWN, NSEventModifierFlags as Flags,
+            NSLeftArrowFunctionKey as LEFT, NSPageDownFunctionKey as PAGE_DOWN,
+            NSPageUpFunctionKey as PAGE_UP, NSRightArrowFunctionKey as RIGHT,
+            NSUpArrowFunctionKey as UP,
+        };
+        // Arrow and paging keys can carry Function and NumericPad on macOS.
+        if event
+            .modifierFlags()
+            .intersects(Flags::Command | Flags::Control | Flags::Option | Flags::Shift)
+        {
+            return false;
+        }
+        let Some(chars) = event
+            .charactersIgnoringModifiers()
+            .filter(|s| s.length() == 1)
+        else {
+            return false;
+        };
+        let forward = match u32::from(chars.characterAtIndex(0)) {
+            RIGHT | DOWN | PAGE_DOWN => true,
+            LEFT | UP | PAGE_UP => false,
+            _ => return false,
+        };
+        // Leave text editing, form fields and settings controls to AppKit.
+        let Some(responder) = window.firstResponder() else {
+            return false;
+        };
+        if responder.downcast_ref::<objc2_app_kit::NSText>().is_some()
+            || !responder
+                .downcast_ref::<NSView>()
+                .is_some_and(|v| v.isDescendantOf(self.ivars().document.view()))
+        {
+            return false;
+        }
+        self.turn(forward);
+        true
     }
 
     fn turn(&self, forward: bool) {

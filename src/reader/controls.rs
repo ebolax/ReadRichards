@@ -14,6 +14,7 @@ pub(super) struct Controls {
     pub slider: Retained<NSSlider>,
     pub badge: Retained<NSTextField>,
     pub home: Retained<NSButton>,
+    pub add: Retained<NSButton>,
     pub page: Retained<NSTextField>,
     pub previous: Retained<NSButton>,
     pub next: Retained<NSButton>,
@@ -69,7 +70,15 @@ impl Controls {
             bar.addSubview(&button);
             button
         };
-        let home = button("chevron.backward", "Back to welcome", 6.);
+        let home = button("chevron.backward", "Back to Library", 6.);
+        home.setImagePosition(objc2_app_kit::NSCellImagePosition::ImageLeft);
+        home.setImageHugsTitle(true);
+        home.setKeyEquivalent(ns_string!("\u{1b}"));
+        home.setKeyEquivalentModifierMask(objc2_app_kit::NSEventModifierFlags::empty());
+        home.setToolTip(Some(ns_string!("Back to Library (Esc)")));
+        let add = button("plus", "Add to Library", 0.);
+        add.setImageHugsTitle(true);
+        add.setHidden(true);
         let previous = button("chevron.left", "Previous page", 10.);
         let next = button("chevron.right", "Next page", 44.);
         bottom.addSubview(&previous);
@@ -108,6 +117,7 @@ impl Controls {
         forward.setAutoresizingMask(Mask::ViewMinXMargin);
         Self {
             home,
+            add,
             sidebar,
             slider,
             badge,
@@ -140,6 +150,51 @@ impl Controls {
         }
     }
 
+    pub fn show_add(&self, visible: bool) {
+        self.add.setHidden(!visible);
+        if let Some(window) = self.home.window() {
+            self.resize_header(window.contentView().unwrap().bounds().size.width);
+        }
+    }
+
+    pub fn resize_header(&self, width: f64) {
+        let add_space = if self.add.isHidden() {
+            0.
+        } else if width >= 740. {
+            150.
+        } else {
+            38.
+        };
+        let expanded = width >= 740. + add_space;
+        self.home.setTitle(if expanded {
+            ns_string!("Back to Library (Esc)")
+        } else {
+            ns_string!("Esc")
+        });
+        let extra = if expanded { 152. } else { 34. };
+        self.home.setFrame(rect(6., 8., 34. + extra, 30.));
+        if add_space > 0. {
+            use objc2_app_kit::NSCellImagePosition;
+            self.add.setTitle(ns_string!("Add to Library"));
+            self.add.setImagePosition(if width >= 740. {
+                NSCellImagePosition::ImageLeft
+            } else {
+                NSCellImagePosition::ImageOnly
+            });
+            self.add
+                .setFrame(rect(44. + extra, 8., add_space - 4., 30.));
+        }
+        let offset = extra + add_space;
+        self.sidebar
+            .mode
+            .setFrame(rect(44. + offset, 9., 126., 28.));
+        let compact = add_space > 0. && width - 476. - offset < 50.;
+        self.status.setHidden(compact);
+        let search_width = width - 476. - offset + if compact { 80. } else { 0. };
+        self.search
+            .setFrame(rect(176. + offset, 10., search_width, 26.));
+    }
+
     pub fn bind(&self, reader: &Reader) {
         let bind = |control: &NSControl, action: Sel| {
             // SAFETY: Each action accepts one sender. The window retains the reader
@@ -151,8 +206,9 @@ impl Controls {
         };
         // The application delegate handles this action via the responder chain.
         unsafe {
-            self.home.setAction(Some(sel!(returnToWelcome:)));
+            self.home.setAction(Some(sel!(returnToLibrary:)));
         }
+        bind(&self.add, sel!(addCurrentDocument:));
         self.sidebar.bind(reader);
         bind(&self.slider, sel!(scrub:));
         bind(&self.page, sel!(submitPage:));

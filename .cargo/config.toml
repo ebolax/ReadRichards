@@ -1,5 +1,11 @@
 [build]
 target = "aarch64-apple-darwin"
 
+[term]
+quiet = true
+
+[target.aarch64-apple-darwin]
+runner = "./scripts/run-reader.sh"
+
 [env]
 MACOSX_DEPLOYMENT_TARGET = { value = "14.0", force = true }

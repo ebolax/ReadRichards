@@ -171,6 +171,7 @@ dependencies = [
  "bitflags",
  "objc2",
  "objc2-core-foundation",
+ "objc2-core-graphics",
  "objc2-foundation",
  "objc2-uniform-type-identifiers",
 ]
@@ -290,7 +291,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "readrichards"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "anyhow",
  "objc2",

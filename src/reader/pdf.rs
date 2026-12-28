@@ -18,7 +18,7 @@ use objc2_pdf_kit::{
 
 use super::layout::Layout;
 use super::{DocumentReader, Reader, ReaderCapabilities};
-use objc2_foundation::{NSEdgeInsets, NSSize};
+use objc2_foundation::{NSEdgeInsets, NSPoint, NSSize};
 use objc2_pdf_kit::{PDFDisplayBox, PDFDisplayMode};
 
 pub(super) struct State {
@@ -98,29 +98,33 @@ define_class!(
     }
 );
 
+pub(crate) fn load_pdf(url: &NSURL) -> Result<(Retained<PDFDocument>, usize), &'static str> {
+    if !url.isFileURL() {
+        return Err("Choose a local PDF file.");
+    }
+    // SAFETY: Validate the new PDF on the main thread before replacing the current view.
+    unsafe {
+        let doc = PDFDocument::initWithURL(PDFDocument::alloc(), url)
+            .ok_or("Check that the file exists and contains a readable PDF.")?;
+        if doc.isLocked() {
+            return Err("Password-protected PDFs are not supported in this preview.");
+        }
+        let count = doc.pageCount();
+        if count == 0 {
+            return Err("The document contains no pages.");
+        }
+        Ok((doc, count))
+    }
+}
+
 impl PdfReader {
     pub(super) fn open(
         window: &NSWindow,
         url: &NSURL,
         area: NSRect,
     ) -> Result<Retained<Self>, &'static str> {
-        if !url.isFileURL() {
-            return Err("Choose a local PDF file.");
-        }
         let mtm = window.mtm();
-        // SAFETY: Validate the new PDF on the main thread before replacing the current view.
-        let (document, count) = unsafe {
-            let doc = PDFDocument::initWithURL(PDFDocument::alloc(), url)
-                .ok_or("Check that the file exists and contains a readable PDF.")?;
-            if doc.isLocked() {
-                return Err("Password-protected PDFs are not supported in this preview.");
-            }
-            let count = doc.pageCount();
-            if count == 0 {
-                return Err("The document contains no pages.");
-            }
-            (doc, count)
-        };
+        let (document, count) = load_pdf(url)?;
         // SAFETY: PDFView is initialized on the AppKit thread with a valid content rect.
         let view = unsafe { PDFView::initWithFrame(PDFView::alloc(mtm), area) };
         let this = Self::alloc(mtm).set_ivars(State {
@@ -366,6 +370,46 @@ impl DocumentReader for Retained<PdfReader> {
                 s.view.goToPage(&page);
             }
         }
+    }
+
+    fn pan(&self, from: NSPoint, to: NSPoint) {
+        let view = &self.ivars().view;
+        // SAFETY: PDFKit owns the attached document view on the main thread.
+        let Some(scroll) =
+            (unsafe { view.documentView() }).and_then(|doc| doc.enclosingScrollView())
+        else {
+            return;
+        };
+        let clip = scroll.contentView();
+        // Converting both points handles flipped clip views and display scaling.
+        let a = clip.convertPoint_fromView(from, None);
+        let b = clip.convertPoint_fromView(to, None);
+        let mut bounds = clip.bounds();
+        bounds.origin.x += a.x - b.x;
+        bounds.origin.y += a.y - b.y;
+        clip.scrollToPoint(clip.constrainBoundsRect(bounds).origin);
+        scroll.reflectScrolledClipView(&clip);
+    }
+
+    fn zoom_at(&self, point: NSPoint, ratio: f64) -> bool {
+        let view = &self.ivars().view;
+        // SAFETY: The retained page belongs to this PDFView for the entire gesture step.
+        unsafe {
+            let Some(page) = view.pageForPoint_nearest(point, true) else {
+                return false;
+            };
+            let anchor = view.convertPoint_toPage(point, &page);
+            let scale = view.scaleFactor() * ratio;
+            view.setMinScaleFactor(scale.min(0.01));
+            view.setMaxScaleFactor(scale.max(20.));
+            view.setScaleFactor(scale);
+            let after = view.convertPoint_fromPage(anchor, &page);
+            self.pan(
+                view.convertPoint_toView(after, None),
+                view.convertPoint_toView(point, None),
+            );
+        }
+        true
     }
 
     fn select_page_text(&self) -> bool {

@@ -85,6 +85,21 @@ impl Layout {
             0.
         }
     }
+    fn magnification(self) -> f64 {
+        let focus = match self.steps {
+            4 => 1.95,
+            2 => 2.,
+            _ => 1.,
+        };
+        focus * if self.prefs.trim { 1.035 } else { 1. }
+    }
+    pub fn page_fit(self) -> Preferences {
+        Preferences {
+            fit: Fit::Page,
+            zoom: (100. / self.magnification()).floor() as u16,
+            ..self.prefs
+        }
+    }
     pub fn scale(self, viewport: NSSize, mut page: NSSize) -> f64 {
         if self.rotate {
             std::mem::swap(&mut page.width, &mut page.height);
@@ -98,14 +113,7 @@ impl Layout {
             Fit::Smart if self.steps == 2 || self.continuous() => width,
             Fit::Smart | Fit::Page => width.min(height),
         };
-        let focus = match self.steps {
-            4 => 1.95,
-            2 => 2.,
-            _ => 1.,
-        };
-        (base * focus * f64::from(self.prefs.zoom) / 100.
-            * if self.prefs.trim { 1.035 } else { 1. })
-        .max(0.001)
+        (base * self.magnification() * f64::from(self.prefs.zoom) / 100.).max(0.001)
     }
     // Fractions measured from the top left, in display order.
     pub fn center(self) -> (f64, f64) {
