@@ -1,5 +1,6 @@
 //! Shared AppKit viewport for comic images and native text pages.
 mod archive;
+mod epub;
 mod text;
 use super::{
     DocumentReader, Reader, ReaderCapabilities,
@@ -27,7 +28,7 @@ use std::{
 use text::TextDocument;
 
 fn is_text(format: &str) -> bool {
-    matches!(format, "doc" | "docx" | "odt" | "rtf" | "txt")
+    matches!(format, "doc" | "docx" | "odt" | "epub" | "rtf" | "txt")
 }
 
 pub(super) fn count(path: &Path, format: &str) -> Result<usize, &'static str> {
@@ -594,6 +595,7 @@ pub(super) fn check_archive(mtm: MainThreadMarker) {
     for name in ["part/._1.jpg", "__MACOSX/0.jpg", "ComicInfo.xml", "bad.jpg"] {
         fs::write(root.join(name), b"metadata").unwrap();
     }
+    epub::check_book(root);
     let zip = |name: &str, files: &[&str]| {
         assert!(
             Command::new("/usr/bin/zip")

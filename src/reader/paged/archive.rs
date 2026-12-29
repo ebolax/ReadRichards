@@ -62,7 +62,7 @@ pub(super) struct Book {
     data: File,
 }
 
-fn image(bytes: &[u8]) -> Option<Retained<NSImage>> {
+pub(super) fn image(bytes: &[u8]) -> Option<Retained<NSImage>> {
     // Only pass raster data to AppKit, even for a misleading file extension.
     if ![
         &b"\xff\xd8\xff"[..],

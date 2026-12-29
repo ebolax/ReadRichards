@@ -2,23 +2,24 @@
 
 <img src="assets/ReadRichards.png" width="128" alt="ReadRichards app icon">
 
-ReadRichards is a native document and comic book reader for **Apple Silicon Macs running macOS 14 Sonoma or later**. Open a local file for a single session or add it to your Library to pick up where you left off. Your files stay in their original locations.
+ReadRichards is a native reader for documents, EPUB ebooks and comics for **Apple Silicon Macs running macOS 14 Sonoma or later**. Open a local file for a single session or add it to your Library to pick up where you left off. Your files stay in their original locations.
 
 <a href="https://buymeacoffee.com/ebolax" target="_blank">
   <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="45">
 </a>
 <p></p>
 
-[Features](#features) · [Install with Homebrew](#install-with-homebrew) · [First launch and Gatekeeper](#first-launch-and-gatekeeper) · [Getting started](#getting-started) · [Supported formats](#supported-formats) · [Library](#library) · [Reading modes](#reading-modes) · [Keyboard and mouse](#keyboard-and-mouse) · [Appearance and language](#appearance-and-language) · [Build and run](#build-and-run)
+[Features](#features) · [Install with Homebrew](#install-with-homebrew) · [First launch and Gatekeeper](#first-launch-and-gatekeeper) · [Getting started](#getting-started) · [Supported formats](#supported-formats) · [EPUB books](#epub-books) · [Library](#library) · [Reading modes](#reading-modes) · [Keyboard and mouse](#keyboard-and-mouse) · [Appearance and language](#appearance-and-language) · [Build and run](#build-and-run)
 
 ## Features
 
-- **Nine file formats** — Read PDF, DOC, DOCX, ODT, RTF and TXT documents, or open CBZ, CBR and CB7 comics without unpacking them.
+- **Ten file formats** — Read PDF, DOC, DOCX, ODT, EPUB, RTF and TXT documents, or open CBZ, CBR and CB7 comics without unpacking them.
+- **Drag and drop** — Drop files from Finder onto Library to add them, or drop one file onto Reader to open it without adding it.
 - **Personal library** — Browse covers, search by filename or path, mark favorites and hide books from the main collection.
 - **Automatic resume** — Return to the last page you read in each Library book, even after restarting the app.
 - **Four reading modes** — View single pages or two-page spreads, or scroll continuously up and down or side to side.
 - **Manga and wide pages** — Read right to left, remove gaps between pages and split or rotate wide artwork.
-- **Text search and selection** — Find and select text in PDFs, Word documents, ODT, RTF and TXT files. Apple’s Live Text can also recognize text in some scanned PDFs.
+- **Text search and selection** — Find and select text in PDFs, Word documents, ODT, EPUB, RTF and TXT files. Apple’s Live Text can also recognize text in some scanned PDFs.
 - **Reading controls** — Turn pages with the keyboard, pan and zoom with the mouse, or fit pages to the window.
 - **Appearance and language** — Choose a light or dark theme, change the interface font and switch between English, Turkish, German, Spanish and French.
 
@@ -86,6 +87,8 @@ ReadRichards opens to **Home**. Choose how you want to read a document.
 - **Add to Library (⇧⌘O)** adds one or more files without opening them. Double-click a cover to start reading. ReadRichards saves your page automatically.
 - **Add to Library** in Reader saves the open document and your current page. Use it if you decide to keep reading a file you opened with ⌘O.
 
+You can also drag files from Finder. Drop one or more documents onto **Library** to add them without opening them. In **Reader**, drop a single document to replace the current one. A book already in your Library resumes at its saved page. An unlisted file stays out of the Library unless you click **Add to Library**. Dropping multiple files onto Reader leaves the current document open.
+
 Press **Esc** to return to your Library. Closing the main window quits the app.
 
 For example, open a comic with ⌘O, turn to page 3 and click **Add to Library**. Press Esc, then double-click its cover. Reader opens on page 3.
@@ -94,20 +97,33 @@ For example, open a comic with ⌘O, turn to page 3 and click **Add to Library**
 
 ## Supported formats
 
-You can read one local, unencrypted document at a time. All nine formats support the four [reading modes](#reading-modes), first-page covers and saved progress in the Library.
+You can read one local, unencrypted document at a time. All ten formats support the four [reading modes](#reading-modes), first-page covers and saved progress in the Library.
 
 | Format | What to expect |
 | --- | --- |
 | **PDF** | Search and select text. Copying depends on the document’s permissions. Apple’s Live Text may also recognize text in scanned pages. |
 | **DOC, DOCX** | Read Word documents without installing Microsoft Word. Older RTF documents saved with a `.doc` extension also open directly. |
 | **ODT** | Read OpenDocument Text (`.odt`) files without installing LibreOffice. Search, select and copy text while keeping the original file unchanged. |
+| **EPUB** | Read DRM-free ebooks in chapter order, search across chapters and select text. See [EPUB books](#epub-books) for layout details. |
 | **RTF** | Read formatted text, including older RTF files with Turkish characters. |
 | **TXT** | A fixed-width font preserves indentation and displays markup literally. Use UTF-8 (with or without a byte order mark) or UTF-16 with a byte order mark. |
 | **CBZ, CBR, CB7** | Read comics in ZIP, RAR or 7-Zip archives without unpacking them. Pages are images, so text search, selection and copying are unavailable. |
 
-### Page layout for Word, ODT, RTF and TXT files
+### Page layout for Word, ODT, EPUB, RTF and TXT files
 
-ReadRichards uses macOS TextKit to lay out DOC, DOCX, ODT, RTF and TXT files on A4 pages. Zooming or resizing the window keeps page numbers stable. Page breaks and fonts may differ from the original application. Complex tables, fields, charts and embedded objects may change or be omitted.
+ReadRichards uses macOS TextKit to lay out DOC, DOCX, ODT, EPUB, RTF and TXT files on A4 pages. Zooming or resizing the window keeps page numbers stable. Page breaks and fonts may differ from the original application. Complex tables, fields, charts and embedded objects may change or be omitted.
+
+### EPUB books
+
+Open a DRM-free `.epub` file with **⌘O** or drop it onto Reader. To save your place, click **Add to Library** while reading. You can also drop the book directly onto Library and double-click its cover to start reading.
+
+ReadRichards follows the reading order defined in the book. It lays out UTF-8 XHTML chapters on A4 pages with headings, paragraphs and embedded raster images. The Library cover shows the first rendered page. Page numbers may differ from those in other ebook readers.
+
+**Try it with [sample.epub](samples/sample.epub).** Press **⌘F**, type `artificial intelligence` and press Return. The match takes you to the last chapter. You can select and copy text from any chapter.
+
+**Compatibility** — ReadRichards handles named characters such as `&ldquo;` and `&rdquo;` in EPUB 2 books locally. It skips supplementary chapters marked as non-linear, ignores scripts and remote resources, and uses a simplified layout that may differ from the publisher’s CSS or fixed page design.
+
+**Import limits** — The archive can contain up to 20,000 entries and be up to 512 MiB. The reader can load up to 128 MiB of decompressed resources, with limits of 8 MiB per chapter and 32 MiB per embedded image.
 
 ### Comic archives
 
@@ -205,9 +221,9 @@ Reader preferences apply across documents and launches. Each Library book keeps 
 
 ### Text search and Live Text
 
-Press **⌘F** in a PDF, DOC, DOCX, ODT, RTF or TXT document, enter a word or phrase and press Return. Search ignores case and highlights matches. Use **⌘G** and **⇧⌘G** to move between results. Navigation wraps at either end. In PDFs, a plus sign after the result count means the search is still running.
+Press **⌘F** in a PDF, DOC, DOCX, ODT, EPUB, RTF or TXT document, enter a word or phrase and press Return. Search ignores case and highlights matches. Use **⌘G** and **⇧⌘G** to move between results. Navigation wraps at either end. In PDFs, a plus sign after the result count means the search is still running.
 
-**Live Text is available only in PDFs.** Depending on the scan, you may be able to search for a printed word even when the page has no embedded text. In DOC, DOCX, ODT, RTF and TXT files, search covers only imported text. For example, a word in an ODT paragraph is searchable, but the same word inside an embedded image is not.
+**Live Text is available only in PDFs.** Depending on the scan, you may be able to search for a printed word even when the page has no embedded text. In DOC, DOCX, ODT, EPUB, RTF and TXT files, search covers only imported text. For example, a word in an ODT paragraph is searchable, but the same word inside an embedded image is not.
 
 ## Appearance and language
 
@@ -260,11 +276,11 @@ cargo build --locked --bin readrichards
 cargo test --locked
 ```
 
-The [AppKit smoke test](src/smoke.rs) requires a graphical macOS session and uses generated PDFs, temporary copies of the Word, ODT, RTF, TXT and comic samples, settings and a database. The invalid-file test can produce a Core Graphics warning even when the test passes.
+The [AppKit smoke test](src/smoke.rs) requires a graphical macOS session and uses generated PDFs, temporary copies of the Word, ODT, EPUB, RTF, TXT and comic samples, settings and a database. The invalid-file test can produce a Core Graphics warning even when the test passes.
 
 ### Sample documents
 
-The [samples/](samples/) folder contains documents for manual testing. Press **⌘O** and choose [sample.pdf](samples/sample.pdf), [sample.doc](samples/sample.doc), [sample.docx](samples/sample.docx), [sample.odt](samples/sample.odt), [sample.rtf](samples/sample.rtf), [sample.txt](samples/sample.txt), [sample.cbz](samples/sample.cbz), [sample.cbr](samples/sample.cbr) or [sample.cb7](samples/sample.cb7) to try Reader without adding the file to your Library. Each comic sample contains four pages.
+The [samples/](samples/) folder contains documents for manual testing. Press **⌘O** and choose [sample.pdf](samples/sample.pdf), [sample.doc](samples/sample.doc), [sample.docx](samples/sample.docx), [sample.odt](samples/sample.odt), [sample.epub](samples/sample.epub), [sample.rtf](samples/sample.rtf), [sample.txt](samples/sample.txt), [sample.cbz](samples/sample.cbz), [sample.cbr](samples/sample.cbr) or [sample.cb7](samples/sample.cb7) to try Reader without adding the file to your Library. Each comic sample contains four pages.
 
 ### Interface translations
 

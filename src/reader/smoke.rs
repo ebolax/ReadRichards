@@ -815,7 +815,7 @@ impl Reader {
         assert_eq!(doc.selected_text().as_deref(), Some(expected));
     }
 
-    pub(crate) fn check_text_documents(&self, count: usize) {
+    pub(crate) fn check_text_documents(&self, count: usize, epub: bool) {
         let s = self.ivars();
         let doc = &s.document;
         assert!(doc.capabilities().selection && doc.capabilities().search);
@@ -828,7 +828,16 @@ impl Reader {
         self.go(1);
         doc.view().display();
         assert!(doc.select_page_text());
-        assert!(doc.selected_text().unwrap().contains("Lorem ipsum"));
+        let (first, repeated, late) = if epub {
+            (
+                "The Complete Guide to Digital Formats",
+                "FORMATS",
+                "artificial intelligence",
+            )
+        } else {
+            ("Lorem ipsum", "LOREM", "id sapien")
+        };
+        assert!(doc.selected_text().unwrap().contains(first));
         let window = doc.view().window().unwrap();
         crate::smoke::press_key(
             &objc2_app_kit::NSApplication::sharedApplication(self.mtm()),
@@ -843,11 +852,14 @@ impl Reader {
             s.controls.search.setStringValue(&NSString::from_str(text));
             self.find(false);
         };
-        query("LOREM");
+        query(repeated);
         assert!(doc.match_count() > 1);
-        assert_eq!(doc.selected_text().unwrap().to_lowercase(), "lorem");
-        query("id sapien");
-        assert_eq!(doc.selected_text().unwrap().to_lowercase(), "id sapien");
+        assert_eq!(
+            doc.selected_text().unwrap().to_lowercase(),
+            repeated.to_lowercase()
+        );
+        query(late);
+        assert_eq!(doc.selected_text().unwrap().to_lowercase(), late);
         assert!(self.page() > 1);
         query("");
         assert!(doc.selected_text().is_none());

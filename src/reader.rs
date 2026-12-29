@@ -19,7 +19,7 @@ use layout::{Direction, Layout, Mode, Preferences, Wide};
 mod mouse;
 mod pdf;
 use document::{DocumentReader, ReaderCapabilities};
-pub(crate) use document::{cover, page_count};
+pub(crate) use document::{cover, page_count, source};
 mod controls;
 #[cfg(test)]
 mod smoke;

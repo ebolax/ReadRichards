@@ -82,6 +82,7 @@ cat > "$contents/Info.plist" <<PLIST
       <key>LSItemContentTypes</key>
       <array>
         <string>org.oasis-open.opendocument.text</string>
+        <string>org.idpf.epub-container</string>
         <string>public.rtf</string>
         <string>public.plain-text</string>
       </array>

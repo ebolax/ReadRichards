@@ -9,7 +9,7 @@ use objc2_foundation::{NSPoint, NSRect, NSSize, NSURL};
 use objc2_pdf_kit::PDFDisplayBox;
 use std::path::PathBuf;
 
-fn source(url: &NSURL) -> Result<(PathBuf, String), &'static str> {
+pub(crate) fn source(url: &NSURL) -> Result<(PathBuf, String), &'static str> {
     let path = url.to_file_path().ok_or(t("error.local"))?;
     let ext = path
         .extension()
@@ -17,7 +17,9 @@ fn source(url: &NSURL) -> Result<(PathBuf, String), &'static str> {
         .unwrap_or_default()
         .to_ascii_lowercase();
     match ext.as_str() {
-        "pdf" | "doc" | "docx" | "odt" | "rtf" | "txt" | "cbz" | "cbr" | "cb7" => Ok((path, ext)),
+        "pdf" | "doc" | "docx" | "odt" | "epub" | "rtf" | "txt" | "cbz" | "cbr" | "cb7" => {
+            Ok((path, ext))
+        }
         _ => Err(t("error.format")),
     }
 }

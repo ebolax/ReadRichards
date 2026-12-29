@@ -11,14 +11,15 @@ use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
-    NSAlert, NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate,
-    NSModalResponseOK, NSOpenPanel, NSWindow, NSWindowDelegate,
+    NSAlert, NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSDragOperation,
+    NSDraggingInfo, NSModalResponseOK, NSOpenPanel, NSWindow, NSWindowDelegate,
 };
 use objc2_foundation::{
     MainThreadMarker, NSArray, NSNotification, NSObject, NSObjectProtocol, NSString, NSURL,
 };
 use objc2_uniform_type_identifiers::{UTType, UTTypePDF};
 
+mod file_drop;
 mod fonts;
 mod i18n;
 mod library;
@@ -200,6 +201,21 @@ define_class!(
             }
         }
 
+        #[unsafe(method(draggingEntered:))]
+        fn dragging_entered(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
+            self.drop_operation(sender)
+        }
+
+        #[unsafe(method(draggingUpdated:))]
+        fn dragging_updated(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
+            self.drop_operation(sender)
+        }
+
+        #[unsafe(method(performDragOperation:))]
+        fn perform_drag(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> bool {
+            self.drop_documents(sender)
+        }
+
         #[unsafe(method(addToLibrary:))]
         fn add_to_library(&self, _: &AnyObject) {
             let panel = self.add_panel();
@@ -248,9 +264,11 @@ impl Delegate {
         // SAFETY: UTTypePDF is a system constant on all supported macOS versions.
         let mut types = vec![unsafe { UTTypePDF }.retain()];
         types.extend(
-            ["cbz", "cbr", "cb7", "doc", "docx", "odt", "rtf", "txt"]
-                .into_iter()
-                .filter_map(|ext| UTType::typeWithFilenameExtension(&NSString::from_str(ext))),
+            [
+                "cbz", "cbr", "cb7", "doc", "docx", "odt", "epub", "rtf", "txt",
+            ]
+            .into_iter()
+            .filter_map(|ext| UTType::typeWithFilenameExtension(&NSString::from_str(ext))),
         );
         panel.setAllowedContentTypes(&NSArray::from_retained_slice(&types));
         match self.ivars().storage.last_directory() {

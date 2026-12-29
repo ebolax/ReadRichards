@@ -71,6 +71,7 @@ pub(super) fn create(delegate: &Delegate) -> Retained<NSWindow> {
         window.setReleasedWhenClosed(false);
         Retained::into_super(window)
     };
+    crate::file_drop::register(&window);
     window.setTitle(ns_string!("ReadRichards"));
     window.setContentMinSize(NSSize::new(560., 360.));
     window.center();

@@ -1,9 +1,9 @@
 [package]
 name = "readrichards"
-version = "0.4.1"
+version = "0.4.3"
 edition = "2024"
 rust-version = "1.101"
-description = "A native PDF, Word, text and comic book reader for Apple Silicon Macs"
+description = "A native PDF, EPUB, Word, text and comic book reader for Apple Silicon Macs"
 authors = ["ebolax"]
 repository = "https://github.com/ebolax/ReadRichards"
 license = "MIT"
@@ -12,6 +12,10 @@ exclude = ["/artifacts"]
 
 [dependencies]
 anyhow = "1.0"
+roxmltree = "0.21"
+percent-encoding = "2.3"
+quick-xml = { version = "0.41", features = ["escape-html"] }
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -24,7 +28,8 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "std", "NSLocale", "NSProcessInfo", "NSArray", "NSGeometry", "NSRunLoop", "NSDate", "NSNotification", "NSObject", "NSString", "NSURL",
 ] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
-    "std", "NSAttributedString", "NSTextStorage", "NSLayoutManager", "NSTextContainer", "NSTextView", "NSImageRep", "NSAffineTransform", "NSAppearance", "NSBezierPath", "NSTrackingArea", "NSBox", "NSParagraphStyle", "NSWorkspace", "NSCursor", "NSEvent", "NSScrollView", "NSClipView", "NSSlider", "NSPopUpButton", "NSSegmentedControl", "NSAlert", "NSApplication", "NSButton", "NSButtonCell", "NSCell", "NSColor", "NSControl",
+    "NSDragging", "NSPasteboard", "NSPasteboardItem",
+    "std", "NSAttributedString", "NSTextAttachment", "NSTextStorage", "NSLayoutManager", "NSTextContainer", "NSTextView", "NSImageRep", "NSAffineTransform", "NSAppearance", "NSBezierPath", "NSTrackingArea", "NSBox", "NSParagraphStyle", "NSWorkspace", "NSCursor", "NSEvent", "NSScrollView", "NSClipView", "NSSlider", "NSPopUpButton", "NSSegmentedControl", "NSAlert", "NSApplication", "NSButton", "NSButtonCell", "NSCell", "NSColor", "NSControl",
     "NSFont", "NSFontDescriptor", "objc2-core-text", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageView", "NSMenu", "NSMenuItem",
     "NSSearchField", "NSOpenPanel", "NSPanel", "NSResponder", "NSRunningApplication", "NSSavePanel",
     "NSText", "NSTextField", "NSView", "NSWindow", "NSScreen", "objc2-core-foundation", "objc2-uniform-type-identifiers",

@@ -87,9 +87,12 @@ pub(super) struct Library {
 }
 
 impl Delegate {
-    pub(super) fn import_selection(&self, urls: &NSArray<NSURL>) {
+    pub(super) fn import_selection(&self, urls: &NSArray<NSURL>) -> bool {
         match self.add_documents(urls) {
-            Err(error) => self.library_error(error),
+            Err(error) => {
+                self.library_error(error);
+                false
+            }
             Ok((added, failed)) if !failed.is_empty() || added == 0 => {
                 let alert = NSAlert::new(self.mtm());
                 if failed.is_empty() {
@@ -114,8 +117,9 @@ impl Delegate {
                     alert.setInformativeText(&NSString::from_str(&details));
                 }
                 alert.runModal();
+                added > 0
             }
-            Ok(_) => {}
+            Ok(_) => true,
         }
     }
 

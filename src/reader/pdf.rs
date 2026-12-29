@@ -322,6 +322,8 @@ impl DocumentReader for Retained<PdfReader> {
         // Both are removed before the old reader is released.
         unsafe {
             s.view.setDocument(Some(&s.document));
+            // Let the window handle file drops through the same policy as Finder opens.
+            s.view.unregisterDraggedTypes();
             s.view.setAutoScales(true);
             s.document
                 .setDelegate(Some(ProtocolObject::from_ref(&**self)));
