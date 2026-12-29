@@ -5,12 +5,15 @@ use serde::{Deserialize, Serialize};
 use std::{cell::Cell, collections::BTreeMap, sync::LazyLock};
 
 type Catalog = BTreeMap<String, String>;
-static EN: LazyLock<Catalog> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../locales/en.json")).expect("Invalid English catalog")
-});
-static TR: LazyLock<Catalog> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../locales/tr.json")).expect("Invalid Turkish catalog")
-});
+fn catalog(json: &'static str) -> Catalog {
+    serde_json::from_str(json).expect("Invalid embedded language catalog")
+}
+
+static EN: LazyLock<Catalog> = LazyLock::new(|| catalog(include_str!("../locales/en.json")));
+static TR: LazyLock<Catalog> = LazyLock::new(|| catalog(include_str!("../locales/tr.json")));
+static DE: LazyLock<Catalog> = LazyLock::new(|| catalog(include_str!("../locales/de.json")));
+static ES: LazyLock<Catalog> = LazyLock::new(|| catalog(include_str!("../locales/es.json")));
+static FR: LazyLock<Catalog> = LazyLock::new(|| catalog(include_str!("../locales/fr.json")));
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -18,6 +21,9 @@ pub(crate) enum Language {
     #[default]
     En,
     Tr,
+    De,
+    Es,
+    Fr,
     System,
 }
 
@@ -26,16 +32,33 @@ thread_local! {
 }
 
 impl Language {
-    pub const OPTIONS: [(Self, &'static str); 3] = [
+    pub const OPTIONS: [(Self, &'static str); 6] = [
         (Self::En, "settings.english"),
         (Self::Tr, "settings.turkish"),
+        (Self::De, "settings.german"),
+        (Self::Es, "settings.spanish"),
+        (Self::Fr, "settings.french"),
         (Self::System, "settings.system"),
     ];
 
     fn from_locale(locale: &str) -> Self {
-        match locale.split(['-', '_']).next() {
-            Some(code) if code.eq_ignore_ascii_case("tr") => Self::Tr,
+        let code = locale.split(['-', '_']).next().unwrap_or_default();
+        match code.to_ascii_lowercase().as_str() {
+            "tr" => Self::Tr,
+            "de" => Self::De,
+            "es" => Self::Es,
+            "fr" => Self::Fr,
             _ => Self::En,
+        }
+    }
+
+    fn catalog(self) -> &'static Catalog {
+        match self {
+            Self::En | Self::System => &EN,
+            Self::Tr => &TR,
+            Self::De => &DE,
+            Self::Es => &ES,
+            Self::Fr => &FR,
         }
     }
 
@@ -54,12 +77,9 @@ impl Language {
 }
 
 pub(crate) fn t(key: &'static str) -> &'static str {
-    let catalog = if ACTIVE.get() == Language::Tr {
-        &TR
-    } else {
-        &EN
-    };
-    catalog
+    ACTIVE
+        .get()
+        .catalog()
         .get(key)
         .or_else(|| EN.get(key))
         .map(String::as_str)
@@ -92,8 +112,10 @@ pub(crate) fn pages(count: usize) -> String {
 #[cfg(test)]
 pub(crate) fn check_catalogs() {
     assert_eq!(Language::from_locale("tr-TR"), Language::Tr);
-    assert_eq!(Language::from_locale("fr_FR"), Language::En);
-    assert!(EN.keys().eq(TR.keys()));
+    assert_eq!(Language::from_locale("DE-at"), Language::De);
+    assert_eq!(Language::from_locale("es-419"), Language::Es);
+    assert_eq!(Language::from_locale("fr_CA"), Language::Fr);
+    assert_eq!(Language::from_locale("it-IT"), Language::En);
     let placeholders = |value: &str| {
         let mut fields: Vec<_> = value
             .split('{')
@@ -103,12 +125,19 @@ pub(crate) fn check_catalogs() {
         fields.sort();
         fields
     };
-    for (key, value) in EN.iter() {
-        assert!(
-            !value.trim().is_empty() && !TR[key].trim().is_empty(),
-            "{key}"
-        );
-        assert_eq!(placeholders(value), placeholders(&TR[key]), "{key}");
+    for (index, (lang, name)) in Language::OPTIONS.into_iter().enumerate() {
+        assert_eq!(lang as usize, index);
+        let translations = lang.catalog();
+        assert!(translations.contains_key(name));
+        assert!(EN.keys().eq(translations.keys()), "{lang:?}");
+        for (key, value) in EN.iter() {
+            assert!(!translations[key].trim().is_empty(), "{lang:?} {key}");
+            assert_eq!(
+                placeholders(value),
+                placeholders(&translations[key]),
+                "{lang:?} {key}"
+            );
+        }
     }
     assert_eq!(pages(1), "1 page");
     assert_eq!(pages(3), "3 pages");

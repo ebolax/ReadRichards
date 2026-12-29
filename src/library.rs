@@ -1,13 +1,13 @@
 //! Native library browser. The reader and library share the main window.
 use crate::fonts::Weight;
 use crate::i18n::{ns, pages, t, text};
-use crate::{Delegate, reader::load_pdf, storage::Entry, window::rect};
+use crate::{Delegate, reader, storage::Entry, window::rect};
 use objc2::{DefinedClass, MainThreadOnly, rc::Retained, sel};
 use objc2_app_kit::*;
 use objc2_foundation::{
     NSArray, NSObjectNSDelayedPerforming, NSPoint, NSRect, NSSize, NSString, NSURL, ns_string,
 };
-use objc2_pdf_kit::PDFDisplayBox;
+
 mod buttons;
 mod covers;
 pub(crate) use covers::Covers;
@@ -31,7 +31,9 @@ const PREV: isize = -6;
 const NEXT: isize = -7;
 const REMOVE: isize = -9;
 const SHELF: isize = -10;
-const LIMIT: usize = 12;
+const LIMIT: usize = 24;
+const INSPECTOR_WIDTH: f64 = 349.;
+const INSPECTOR_TITLE: isize = -20;
 
 impl Entry {
     fn title(&self) -> &str {
@@ -86,7 +88,7 @@ pub(super) struct Library {
 
 impl Delegate {
     pub(super) fn import_selection(&self, urls: &NSArray<NSURL>) {
-        match self.add_pdfs(urls) {
+        match self.add_documents(urls) {
             Err(error) => self.library_error(error),
             Ok((added, failed)) if !failed.is_empty() || added == 0 => {
                 let alert = NSAlert::new(self.mtm());
@@ -117,18 +119,21 @@ impl Delegate {
         }
     }
 
-    fn add_pdfs(&self, urls: &NSArray<NSURL>) -> anyhow::Result<(usize, Vec<String>)> {
+    pub(super) fn add_documents(
+        &self,
+        urls: &NSArray<NSURL>,
+    ) -> anyhow::Result<(usize, Vec<String>)> {
         let mut documents = Vec::new();
         let mut failed = Vec::new();
         for url in urls.to_vec() {
-            // Release PDFKit's temporary objects before processing the next file.
+            // Release temporary document objects before processing the next file.
             objc2::rc::autoreleasepool(|_| {
                 let Some(path) = url.to_file_path() else {
                     failed.push(t("error.local").to_owned());
                     return;
                 };
-                match load_pdf(&url) {
-                    Ok((_, count)) => documents.push((path, count)),
+                match reader::page_count(&url) {
+                    Ok(count) => documents.push((path, count)),
                     Err(reason) => failed.push(format!("{} — {reason}", path.display())),
                 }
             });
@@ -502,13 +507,8 @@ impl Library {
             && let Some(item) = self.entries.iter().find(|e| e.id == id)
             && let Some(key) = Covers::key(item)
             && let Some(url) = NSURL::from_file_path(&item.path)
-            && let Ok((pdf, _)) = load_pdf(&url)
-            // SAFETY: The validated PDF has at least one page and stays on the main thread.
-            && let Some(page) = unsafe { pdf.pageAtIndex(0) }
+            && let Some(image) = reader::cover(&url)
         {
-            let image = unsafe {
-                page.thumbnailOfSize_forBox(NSSize::new(240., 320.), PDFDisplayBox::CropBox)
-            };
             b.setImage(Some(&image));
             // The inspector, feature and grid may all show the same book.
             self.pending.retain(|(other, button)| {
@@ -586,7 +586,11 @@ impl Library {
         let (w, h) = (bounds.size.width, bounds.size.height);
         let side = if w >= 800. { 156. } else { 0. };
         let top = if side > 0. { h - 56. } else { h - 96. };
-        let inspector = if w >= 960. && h >= 540. { 218. } else { 0. };
+        let inspector = if w >= 960. && h >= 540. {
+            INSPECTOR_WIDTH
+        } else {
+            0.
+        };
         let add = self.header(d, side, top);
         let query = self.search.stringValue().to_string().trim().to_lowercase();
         let mut items: Vec<_> = self
@@ -916,7 +920,7 @@ impl Library {
             OPEN_FEATURE
         });
         if compact {
-            self.actions(grid, d, index, 40., y + 12., text_width);
+            self.actions(grid, d, index, NSPoint::new(40., y + 12.), text_width, true);
         }
         progress(grid, 30., y, width - 60., item);
     }
@@ -1011,9 +1015,17 @@ impl Library {
         }
     }
 
-    fn actions(&self, parent: &NSView, d: &Delegate, index: usize, x: f64, y: f64, width: f64) {
+    fn actions(
+        &self,
+        parent: &NSView,
+        d: &Delegate,
+        index: usize,
+        origin: NSPoint,
+        width: f64,
+        compact: bool,
+    ) {
+        let NSPoint { x, y } = origin;
         let item = &self.entries[index];
-        let compact = width >= 240.;
         let titles = [
             if item.favorite {
                 t("library.favorited")
@@ -1063,48 +1075,106 @@ impl Library {
     }
 
     fn details(&mut self, parent: &NSView, d: &Delegate, index: usize, x: f64, top: f64) {
+        const FOOTER: f64 = 118.;
+        const INSET: f64 = 16.;
         panel(
             parent,
-            rect(x, 0., 218., top),
+            rect(x, 0., INSPECTOR_WIDTH, top),
             &NSColor::windowBackgroundColor(),
             0.,
         );
-        // Leave room for all three action rows on short windows.
-        let height = 136. - (520. - top).max(0.);
-        let top = top.max(520.);
-        self.cover(parent, d, rect(x + 18., top - 156., 100., height), index);
+        self.actions(
+            parent,
+            d,
+            index,
+            NSPoint::new(x + 12., 10.),
+            INSPECTOR_WIDTH - 24.,
+            false,
+        );
+
+        // Keep the actions visible when a long title needs more vertical space.
+        let viewport = top - FOOTER;
+        let scroll = NSScrollView::initWithFrame(
+            NSScrollView::alloc(d.mtm()),
+            rect(x, FOOTER, INSPECTOR_WIDTH, viewport),
+        );
+        scroll.setDrawsBackground(false);
+        parent.addSubview(&scroll);
+        let title = NSTextField::wrappingLabelWithString(
+            &NSString::from_str(self.entries[index].title()),
+            d.mtm(),
+        );
+        title.setTag(INSPECTOR_TITLE);
+        title.setFont(Some(&d.ivars().fonts.get(Weight::Bold, 18)));
+        title.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
+        title.setMaximumNumberOfLines(0);
+        let title_height = |width| {
+            title
+                .cell()
+                .unwrap()
+                .cellSizeForBounds(rect(0., 0., width, 10000.))
+                .height
+                .ceil()
+                .max(25.)
+        };
+        // Let short windows fit a second title line before enabling scrolling.
+        let full_height = title_height(INSPECTOR_WIDTH - 2. * INSET);
+        let details_height = |height| 52. + height + 185. + 8.;
+        let cover_height = (viewport - details_height(full_height)).clamp(76., 136.);
+        let title_offset = cover_height + 52.;
+        scroll.setHasVerticalScroller(cover_height + details_height(full_height) > viewport);
+        scroll.tile();
+        let content_width = scroll.contentSize().width;
+        let width = content_width - 2. * INSET;
+        let height = if scroll.hasVerticalScroller() {
+            title_height(width)
+        } else {
+            full_height
+        };
+        let top = (cover_height + details_height(height)).max(viewport);
+        let content =
+            NSView::initWithFrame(NSView::alloc(d.mtm()), rect(0., 0., content_width, top));
+        scroll.setDocumentView(Some(&content));
+        content.scrollPoint(NSPoint::new(0., top - viewport));
+        let parent = &*content;
+        let x = INSET;
+        self.cover(
+            parent,
+            d,
+            rect(x + 2., top - 20. - cover_height, 100., cover_height),
+            index,
+        );
         let item = &self.entries[index];
-        let x = x + 16.;
         label(
             d,
             parent,
-            rect(x, top - 186., 186., 17.),
-            "PDF",
+            rect(x, top - title_offset + 2., width, 17.),
+            &item
+                .path
+                .extension()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_ascii_uppercase(),
             11,
             Weight::Regular,
         );
+        let below = top - title_offset - height;
+        title.setFrame(rect(x, below, width, height));
+        parent.addSubview(&title);
         label(
             d,
             parent,
-            rect(x, top - 213., 186., 25.),
-            item.title(),
-            18,
-            Weight::Bold,
-        );
-        label(
-            d,
-            parent,
-            rect(x, top - 236., 186., 20.),
+            rect(x, below - 23., width, 20.),
             &item.progress(),
             12,
             Weight::Regular,
         );
-        progress(parent, x, top - 246., 186., item);
+        progress(parent, x, below - 33., width, item);
         let available = item.path.is_file();
         button(
             parent,
             d,
-            rect(x, top - 296., 186., 34.),
+            rect(x, below - 83., width, 34.),
             if available {
                 t("library.read")
             } else {
@@ -1116,7 +1186,7 @@ impl Library {
         label(
             d,
             parent,
-            rect(x, top - 328., 186., 18.),
+            rect(x, below - 115., width, 18.),
             t("library.lastOpened"),
             11,
             Weight::Regular,
@@ -1124,7 +1194,7 @@ impl Library {
         label(
             d,
             parent,
-            rect(x, top - 348., 186., 20.),
+            rect(x, below - 135., width, 20.),
             item.last_opened.as_deref().unwrap_or(t("library.never")),
             13,
             Weight::Medium,
@@ -1132,7 +1202,7 @@ impl Library {
         label(
             d,
             parent,
-            rect(x, top - 378., 186., 18.),
+            rect(x, below - 165., width, 18.),
             t("library.location"),
             11,
             Weight::Regular,
@@ -1140,12 +1210,11 @@ impl Library {
         label(
             d,
             parent,
-            rect(x, top - 398., 186., 20.),
+            rect(x, below - 185., width, 20.),
             &item.path.to_string_lossy(),
             12,
             Weight::Medium,
         );
-        self.actions(parent, d, index, x - 4., 10., 194.);
     }
 }
 
@@ -1300,6 +1369,52 @@ fn answer_removal(d: &Delegate, code: NSModalResponse) {
 }
 
 #[cfg(test)]
+fn check_inspector(d: &Delegate, id: isize, size: NSSize) {
+    let mut state = d.ivars().library.borrow_mut();
+    let lib = state.as_mut().unwrap();
+    let index = lib.entries.iter().position(|e| e.id == id as i64).unwrap();
+    let original = lib.entries[index].path.clone();
+    for name in [
+        "A Very Long Book Title With Several Words - Volume 006".to_string(),
+        "W".repeat(180),
+    ] {
+        lib.entries[index].path = format!("{name}.pdf").into();
+        lib.render(d);
+        let title = lib
+            .body
+            .viewWithTag(INSPECTOR_TITLE)
+            .unwrap()
+            .downcast::<NSTextField>()
+            .unwrap();
+        let scroll = title.enclosingScrollView().unwrap();
+        assert_eq!(scroll.frame().size.width, 349.);
+        assert_eq!(scroll.frame().origin.x + 349., size.width);
+        assert_eq!(title.stringValue().to_string(), name);
+        assert_eq!(title.lineBreakMode(), NSLineBreakMode::ByWordWrapping);
+        assert_eq!(title.maximumNumberOfLines(), 0);
+        assert!(title.frame().size.height > 25., "{:?}", title.frame());
+        let content = scroll.documentView().unwrap();
+        let read = content.viewWithTag(READ).unwrap().frame();
+        assert!(read.origin.y + read.size.height < title.frame().origin.y);
+        assert!(
+            content
+                .subviews()
+                .to_vec()
+                .iter()
+                .all(|v| v.frame().origin.y >= 0.)
+        );
+        if name.len() > 100 && size.height == 540. {
+            assert!(scroll.hasVerticalScroller());
+            assert!(scroll.documentVisibleRect().origin.y > 0.);
+        } else {
+            assert!(!scroll.hasVerticalScroller());
+        }
+    }
+    lib.entries[index].path = original;
+    lib.render(d);
+}
+
+#[cfg(test)]
 pub(super) fn check_paging(d: &Delegate) {
     let w = d.ivars().window.get().unwrap();
     // A first selection must not change the width or position of any card.
@@ -1341,6 +1456,31 @@ pub(super) fn check_paging(d: &Delegate) {
         assert_eq!(after.width, visible.width);
         assert_eq!(grid, after);
         assert_eq!(frames, selected_frames);
+        check_inspector(d, id, size);
+
+        // Test the Library grid without the separate Home feature.
+        d.handle_library_action(SHELF - 1, None);
+        let search = d.ivars().library.borrow().as_ref().unwrap().search.clone();
+        let root = w.contentView().unwrap();
+        search.setStringValue(ns_string!("Unavailable item"));
+        d.handle_library_action(SEARCH, None);
+        let (grid, viewport, cards) = layout();
+        assert_eq!(cards.len(), 24);
+        assert_eq!(grid.height > viewport.height, size.width == 960.);
+        assert!(root.viewWithTag(PREV).is_none() && root.viewWithTag(NEXT).is_none());
+
+        search.setStringValue(ns_string!("Unavailable"));
+        d.handle_library_action(SEARCH, None);
+        let first = layout().2;
+        assert_eq!(first.len(), 24);
+        assert!(root.viewWithTag(NEXT).is_some());
+        d.handle_library_action(NEXT, None);
+        let last = layout().2;
+        assert_eq!(last.len(), 1);
+        assert!(!first.iter().any(|card| card.0 == last[0].0));
+        d.handle_library_action(PREV, None);
+        assert_eq!(layout().2, first);
+        d.handle_library_action(SHELF, None);
     }
     let root = w.contentView().unwrap();
     for (width, height) in [(560., 360.), (960., 540.)] {
@@ -1459,7 +1599,9 @@ pub(super) fn check_import(d: &Delegate, sample: &NSURL) {
     let urls = [&first, &second, &invalid].map(|p| NSURL::from_file_path(p).unwrap());
     let storage = &d.ivars().storage;
     let previous = storage.last_directory().unwrap();
-    let (added, failed) = d.add_pdfs(&NSArray::from_retained_slice(&urls)).unwrap();
+    let (added, failed) = d
+        .add_documents(&NSArray::from_retained_slice(&urls))
+        .unwrap();
     assert_eq!(added, 2);
     assert_eq!(failed.len(), 1);
     assert!(failed[0].contains("Invalid.pdf"));
@@ -1478,7 +1620,12 @@ pub(super) fn check_import(d: &Delegate, sample: &NSURL) {
         .selected
         .unwrap();
     assert!(unread.iter().any(|e| e.id == selected && e.path == second));
-    assert_eq!(d.add_pdfs(&NSArray::from_slice(&[&*urls[0]])).unwrap().0, 0);
+    assert_eq!(
+        d.add_documents(&NSArray::from_slice(&[&*urls[0]]))
+            .unwrap()
+            .0,
+        0
+    );
     let read = window
         .contentView()
         .unwrap()

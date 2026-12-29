@@ -7,7 +7,7 @@ use objc2::{
     runtime::{AnyObject, ProtocolObject},
     sel,
 };
-use objc2_app_kit::{NSColor, NSView, NSWindow};
+use objc2_app_kit::{NSColor, NSView, NSViewBoundsDidChangeNotification, NSWindow};
 use objc2_foundation::{
     NSArray, NSCopying, NSNotification, NSNotificationCenter, NSObject,
     NSObjectNSDelayedPerforming, NSObjectProtocol, NSRange, NSRect, NSString,
@@ -20,7 +20,7 @@ use objc2_pdf_kit::{
 use super::layout::Layout;
 use super::{DocumentReader, Reader, ReaderCapabilities};
 use objc2_foundation::{NSEdgeInsets, NSPoint, NSSize};
-use objc2_pdf_kit::{PDFDisplayBox, PDFDisplayMode};
+use objc2_pdf_kit::{PDFDisplayBox, PDFDisplayDirection, PDFDisplayMode};
 
 pub(super) struct State {
     controller: RefCell<Option<Weak<Reader>>>,
@@ -28,12 +28,26 @@ pub(super) struct State {
     view: Retained<PDFView>,
     count: usize,
     rtl: bool,
+    reversed: Cell<bool>,
+    horizontal_page: Cell<Option<usize>>,
     last_layout: Cell<Option<Layout>>,
     rotated: Cell<Option<(usize, isize)>>,
     query: RefCell<String>,
     matches: RefCell<Vec<Retained<PDFSelection>>>,
     searching: Cell<bool>,
     restart: Cell<bool>,
+}
+
+impl State {
+    // Reversing is its own inverse. Translate zero-based indices in both
+    // directions so progress, search and layout always use source order.
+    fn map_index(&self, index: usize) -> usize {
+        if self.reversed.get() && index < self.count {
+            self.count - 1 - index
+        } else {
+            index
+        }
+    }
 }
 
 define_class!(
@@ -77,12 +91,15 @@ define_class!(
             self.resume_when_idle();
         }
 
+        #[unsafe(method(horizontalScrolled:))]
+        fn horizontal_scrolled(&self, _: &NSNotification) {
+            self.update_horizontal_page();
+        }
+
         #[unsafe(method(pageChanged:))]
         fn page_changed(&self, _: &NSNotification) {
-            if let Some(reader) = self.controller() && reader.native_page_changed() {
-                // PDFKit may still be updating its scroll view during the notification.
-                unsafe { self.performSelector_withObject_afterDelay(sel!(refreshLayout:),None,0.); }
-            }
+            if self.ivars().horizontal_page.get().is_some() { return; }
+            self.notify_page();
         }
 
         #[unsafe(method(refreshLayout:))]
@@ -95,9 +112,66 @@ define_class!(
                 }
             }
         }
-
     }
 );
+
+impl PdfReader {
+    fn notify_page(&self) {
+        if let Some(reader) = self.controller()
+            && reader.native_page_changed()
+        {
+            // PDFKit may still be updating its scroll view during the notification.
+            unsafe {
+                self.performSelector_withObject_afterDelay(sel!(refreshLayout:), None, 0.);
+            }
+        }
+    }
+
+    // PDFKit can keep currentPage on the first partially visible sheet.
+    // Follow the viewport center, with explicit endpoints for wide windows.
+    fn update_horizontal_page(&self) {
+        let s = self.ivars();
+        let Some(old) = s.horizontal_page.get() else {
+            return;
+        };
+        if self
+            .controller()
+            .is_none_or(|reader| reader.ivars().rendering.get())
+        {
+            return;
+        }
+        // SAFETY: Query only the active PDFView and its document on the main thread.
+        unsafe {
+            let Some(doc) = s.view.documentView() else {
+                return;
+            };
+            let visible = doc.visibleRect();
+            let extent = doc.bounds().size.width - visible.size.width;
+            if extent <= 0.5 {
+                return;
+            }
+            let index = if visible.origin.x <= 0.5 {
+                0
+            } else if visible.origin.x >= extent - 0.5 {
+                s.count - 1
+            } else {
+                let center = NSPoint::new(
+                    visible.origin.x + visible.size.width / 2.,
+                    visible.origin.y + visible.size.height / 2.,
+                );
+                let point = s.view.convertPoint_fromView(center, Some(&doc));
+                let Some(page) = s.view.pageForPoint_nearest(point, true) else {
+                    return;
+                };
+                s.document.indexForPage(&page)
+            };
+            if index < s.count && old != s.map_index(index) + 1 {
+                s.horizontal_page.set(Some(s.map_index(index) + 1));
+                self.notify_page();
+            }
+        }
+    }
+}
 
 pub(crate) fn load_pdf(url: &NSURL) -> Result<(Retained<PDFDocument>, usize), &'static str> {
     if !url.isFileURL() {
@@ -129,6 +203,8 @@ impl PdfReader {
         let view = unsafe { PDFView::initWithFrame(PDFView::alloc(mtm), area) };
         let this = Self::alloc(mtm).set_ivars(State {
             rtl: reads_right_to_left(&document),
+            reversed: Cell::new(false),
+            horizontal_page: Cell::default(),
             document,
             view,
             controller: RefCell::default(),
@@ -148,7 +224,7 @@ impl PdfReader {
         let s = self.ivars();
         // SAFETY: The page belongs to the active document.
         unsafe {
-            let Some(page) = s.document.pageAtIndex(number - 1) else {
+            let Some(page) = s.document.pageAtIndex(s.map_index(number - 1)) else {
                 return NSSize::new(1., 1.);
             };
             let mut size = page.boundsForBox(PDFDisplayBox::CropBox).size;
@@ -187,7 +263,23 @@ impl PdfReader {
         }
         s.restart.set(false);
         s.searching.set(false);
+        if let Some(l) = s.last_layout.get()
+            && (l.horizontal() && l.rtl) != s.reversed.get()
+            && let Some(reader) = self.controller()
+        {
+            reader.render(l.page);
+        }
         self.start_search();
+    }
+
+    fn go(&self, number: usize) {
+        let s = self.ivars();
+        // SAFETY: The UI is one-based. PDFKit uses zero-based indices.
+        unsafe {
+            if let Some(page) = s.document.pageAtIndex(s.map_index(number - 1)) {
+                s.view.goToPage(&page);
+            }
+        }
     }
 
     fn start_search(&self) {
@@ -233,6 +325,20 @@ impl DocumentReader for Retained<PdfReader> {
             s.view.setAutoScales(true);
             s.document
                 .setDelegate(Some(ProtocolObject::from_ref(&**self)));
+            if let Some(scroll) = s
+                .view
+                .documentView()
+                .and_then(|doc| doc.enclosingScrollView())
+            {
+                let clip = scroll.contentView();
+                clip.setPostsBoundsChangedNotifications(true);
+                NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                    self,
+                    sel!(horizontalScrolled:),
+                    Some(NSViewBoundsDidChangeNotification),
+                    Some(&clip),
+                );
+            }
             NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
                 self,
                 sel!(pageChanged:),
@@ -247,11 +353,7 @@ impl DocumentReader for Retained<PdfReader> {
         s.controller.take();
         // SAFETY: Disconnect callbacks before cancelling a potentially active search.
         unsafe {
-            NSNotificationCenter::defaultCenter().removeObserver_name_object(
-                self,
-                Some(PDFViewPageChangedNotification),
-                Some(&s.view),
-            );
+            NSNotificationCenter::defaultCenter().removeObserver(self);
             NSObject::cancelPreviousPerformRequestsWithTarget(self);
             s.document.setDelegate(None);
             s.document.cancelFindString();
@@ -260,11 +362,14 @@ impl DocumentReader for Retained<PdfReader> {
 
     fn page(&self) -> usize {
         let s = self.ivars();
+        if let Some(page) = s.horizontal_page.get() {
+            return page;
+        }
         // SAFETY: currentPage belongs to the document displayed in this view.
         unsafe {
             s.view
                 .currentPage()
-                .map(|page| s.document.indexForPage(&page))
+                .map(|page| s.map_index(s.document.indexForPage(&page)))
                 .filter(|&index| index < s.count)
                 .unwrap_or(0)
                 + 1
@@ -287,7 +392,27 @@ impl DocumentReader for Retained<PdfReader> {
         // SAFETY: All page indices are validated by Reader. These are in-memory
         // display changes only. Never write the modified document to disk.
         unsafe {
-            let Some(page) = s.document.pageAtIndex(l.page - 1) else {
+            // PDFKit ignores displaysRTL in horizontal single-page continuous
+            // mode. Reverse the in-memory presentation only when switching.
+            let reverse = l.horizontal() && l.rtl;
+            if reverse != s.reversed.get() {
+                if s.document.isFinding() {
+                    if !s.restart.replace(true) {
+                        s.document.cancelFindString();
+                        s.matches.borrow_mut().clear();
+                        self.schedule_resume();
+                    }
+                    return;
+                }
+                for i in 0..s.count / 2 {
+                    s.document
+                        .exchangePageAtIndex_withPageAtIndex(i, s.count - 1 - i);
+                }
+                s.reversed.set(reverse);
+                view.layoutDocumentView();
+            }
+            s.horizontal_page.set(l.horizontal().then_some(l.page));
+            let Some(page) = s.document.pageAtIndex(s.map_index(l.page - 1)) else {
                 return;
             };
             let mode = if l.pair {
@@ -300,7 +425,7 @@ impl DocumentReader for Retained<PdfReader> {
             if let Some((old, angle)) = s.rotated.get()
                 && (old != l.page || !l.rotate)
             {
-                if let Some(sheet) = s.document.pageAtIndex(old - 1) {
+                if let Some(sheet) = s.document.pageAtIndex(s.map_index(old - 1)) {
                     sheet.setRotation(angle);
                 }
                 s.rotated.set(None);
@@ -318,7 +443,15 @@ impl DocumentReader for Retained<PdfReader> {
                 view.setDisplayMode(mode);
             }
             view.setDisplaysAsBook(l.pair && l.page.is_multiple_of(2));
-            view.setDisplaysRTL(l.rtl && l.pair);
+            view.setDisplaysRTL(l.pair && l.rtl);
+            let direction = if l.horizontal() {
+                PDFDisplayDirection::Horizontal
+            } else {
+                PDFDisplayDirection::Vertical
+            };
+            if view.displayDirection() != direction {
+                view.setDisplayDirection(direction);
+            }
             view.setDisplaysPageBreaks(gap > 0.);
             view.setPageBreakMargins(NSEdgeInsets {
                 top: gap,
@@ -376,16 +509,6 @@ impl DocumentReader for Retained<PdfReader> {
                     h,
                 );
                 view.goToRect_onPage(view.convertRect_toPage(target, &page), &page);
-            }
-        }
-    }
-
-    fn go(&self, number: usize) {
-        let s = self.ivars();
-        // SAFETY: The UI is one-based. PDFKit uses zero-based indices.
-        unsafe {
-            if let Some(page) = s.document.pageAtIndex(number - 1) {
-                s.view.goToPage(&page);
             }
         }
     }
@@ -497,7 +620,7 @@ impl DocumentReader for Retained<PdfReader> {
             if let Some(page) = selection.pages().firstObject()
                 && let Some(controller) = self.controller()
             {
-                let index = s.document.indexForPage(&page);
+                let index = s.map_index(s.document.indexForPage(&page));
                 if index < s.count {
                     controller.ivars().step.set(0);
                     controller.render(index + 1);

@@ -17,7 +17,7 @@ use objc2_app_kit::{
 use objc2_foundation::{
     MainThreadMarker, NSArray, NSNotification, NSObject, NSObjectProtocol, NSString, NSURL,
 };
-use objc2_uniform_type_identifiers::UTTypePDF;
+use objc2_uniform_type_identifiers::{UTType, UTTypePDF};
 
 mod fonts;
 mod i18n;
@@ -241,7 +241,13 @@ impl Delegate {
     fn open_panel(&self) -> Retained<NSOpenPanel> {
         let panel = NSOpenPanel::openPanel(self.mtm());
         // SAFETY: UTTypePDF is a system constant on all supported macOS versions.
-        panel.setAllowedContentTypes(&NSArray::from_slice(&[unsafe { UTTypePDF }]));
+        let mut types = vec![unsafe { UTTypePDF }.retain()];
+        types.extend(
+            ["cbz", "cbr", "cb7", "doc", "docx", "rtf", "txt"]
+                .into_iter()
+                .filter_map(|ext| UTType::typeWithFilenameExtension(&NSString::from_str(ext))),
+        );
+        panel.setAllowedContentTypes(&NSArray::from_retained_slice(&types));
         match self.ivars().storage.last_directory() {
             Ok(Some(path)) => panel.setDirectoryURL(NSURL::from_directory_path(path).as_deref()),
             Err(e) => eprintln!("Could not read the last document folder: {e:#}"),

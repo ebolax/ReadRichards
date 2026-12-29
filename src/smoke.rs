@@ -141,13 +141,21 @@ fn check_appearance(app: &NSApplication, delegate: &Delegate, window: &NSWindow)
         i18n::Language::En as isize
     );
     check_language(delegate, i18n::Language::System);
-    check_language(delegate, i18n::Language::Tr);
-    if let Some(reader) = delegate.ivars().reader.borrow().as_ref() {
-        reader.check_reset(2);
-        assert_eq!(window.subtitle(), NSString::from_str(&i18n::pages(3)));
-        reader.check_language_controls();
-    } else {
-        assert_eq!(window.subtitle(), i18n::ns("library.title"));
+    for (language, file_menu) in [
+        (i18n::Language::Tr, "Dosya"),
+        (i18n::Language::De, "Ablage"),
+        (i18n::Language::Es, "Archivo"),
+        (i18n::Language::Fr, "Fichier"),
+    ] {
+        check_language(delegate, language);
+        assert_eq!(i18n::t("menu.file"), file_menu);
+        if let Some(reader) = delegate.ivars().reader.borrow().as_ref() {
+            reader.check_reset(2);
+            assert_eq!(window.subtitle(), NSString::from_str(&i18n::pages(3)));
+            reader.check_language_controls();
+        } else {
+            assert_eq!(window.subtitle(), i18n::ns("library.title"));
+        }
     }
     check_language(delegate, i18n::Language::En);
     if let Some(reader) = delegate.ivars().reader.borrow().as_ref() {
@@ -284,10 +292,15 @@ pub(super) fn run(app: &NSApplication, delegate: &Delegate) {
     assert_eq!(window.title().to_string(), "ReadRichards");
     delegate.ivars().storage.check_saved(2);
     library::check_library(delegate);
-    for n in 0..13 {
-        let path = dir.path().join(format!("Unavailable {n}.pdf"));
+    for n in 0..24 {
+        let path = dir.path().join(format!("Unavailable item {n}.pdf"));
         delegate.ivars().storage.open_document(&path, 3).unwrap();
     }
+    delegate
+        .ivars()
+        .storage
+        .open_document(&dir.path().join("Unavailable extra.pdf"), 3)
+        .unwrap();
     delegate.show_library();
     library::check_paging(delegate);
     library::check_import(delegate, &url);
@@ -306,7 +319,187 @@ pub(super) fn run(app: &NSApplication, delegate: &Delegate) {
     assert!(delegate.open_with_policy(&mixed, LibraryPolicy::ExistingOnly));
     let reader = delegate.ivars().reader.borrow().clone().unwrap();
     reader.check_mixed_fit();
+    press_escape(app, window);
+    check_comics(app, delegate, window, dir.path());
+    check_text_documents(app, delegate, window, dir.path());
     println!(
-        "AppKit smoke test passed: Settings, interface fonts and live language switching, last document folder, reader settings, focus regions, spreads, wide sheets, library, Escape, direct open, arrow and paging keys, mouse pan, zoom and mixed-size page fit, multi-PDF import, context menus, removal and cancellation, filters, favorites, hidden items, covers, navigation, selection, search, replacement, failed open, JSON settings and SQLite resume."
+        "AppKit smoke test passed: DOC, DOCX, RTF, TXT, CBZ, CBR, CB7, Settings, interface fonts and live language switching, last document folder, reader settings, horizontal scrolling, spreads, wide sheets, library, Escape, direct open, arrow and paging keys, mouse pan, zoom and mixed-size page fit, multi-PDF import, context menus, removal and cancellation, filters, favorites, hidden items, covers, navigation, selection, search, replacement, failed open, JSON settings and SQLite resume."
     );
+}
+
+fn check_comics(
+    app: &NSApplication,
+    delegate: &Delegate,
+    window: &NSWindow,
+    dir: &std::path::Path,
+) {
+    for panel in [delegate.open_panel(), delegate.add_panel()] {
+        let types = panel.allowedContentTypes().to_vec();
+        assert_eq!(types.len(), 8);
+        for id in [
+            "public.rtf",
+            "public.plain-text",
+            "com.microsoft.word.doc",
+            "org.openxmlformats.wordprocessingml.document",
+        ] {
+            assert!(
+                types.iter().any(|ty| ty.identifier().to_string() == id),
+                "{types:?}"
+            );
+        }
+    }
+    let mut urls = Vec::new();
+    for ext in ["cbz", "cbr", "cb7"] {
+        let path = dir.join(format!("Book.{}", ext.to_ascii_uppercase()));
+        std::fs::copy(format!("samples/sample.{ext}"), &path).unwrap();
+        let url = NSURL::from_file_path(&path).unwrap();
+        assert_eq!(reader::page_count(&url), Ok(4), "{ext}");
+        let cover = reader::cover(&url).unwrap();
+        assert!(cover.isValid() && cover.size().width <= 240. && cover.size().height <= 320.);
+        urls.push(url);
+    }
+    let bad = dir.join("Bad.cbz");
+    std::fs::write(&bad, b"not an archive").unwrap();
+    let invalid = NSURL::from_file_path(bad).unwrap();
+    urls.push(invalid.clone());
+    let batch = NSArray::from_retained_slice(&urls);
+    let (added, failed) = delegate.add_documents(&batch).unwrap();
+    assert_eq!((added, failed.len()), (3, 1));
+    assert_eq!(delegate.add_documents(&batch).unwrap().0, 0);
+    for url in &urls[..3] {
+        assert!(delegate.open_with_policy(url, LibraryPolicy::ExistingOnly));
+        let reader = delegate.ivars().reader.borrow().clone().unwrap();
+        reader.check_comic();
+        assert!(Reader::open(window, &invalid).is_err());
+        reader.check_reset(3);
+        press_escape(app, window);
+        assert!(delegate.open(url));
+        delegate
+            .ivars()
+            .reader
+            .borrow()
+            .as_ref()
+            .unwrap()
+            .check_horizontal_resume();
+        press_escape(app, window);
+    }
+}
+
+fn check_text_documents(
+    app: &NSApplication,
+    delegate: &Delegate,
+    window: &NSWindow,
+    dir: &std::path::Path,
+) {
+    // Older RTF writers append a NUL after CRLF and may use a .doc suffix.
+    for ext in ["doc", "rtf"] {
+        let path = dir.join(format!("Legacy.{ext}"));
+        let url = NSURL::from_file_path(&path).unwrap();
+        let data = b"{\\rtf1\\ansi\\ansicpg1254 test \\'fd\\'fe\\'f0}\r\n\0";
+        std::fs::write(&path, data).unwrap();
+        assert_eq!(reader::page_count(&url), Ok(1));
+        assert!(reader::cover(&url).is_some());
+        assert!(delegate.open_with_policy(&url, LibraryPolicy::ExistingOnly));
+        delegate
+            .ivars()
+            .reader
+            .borrow()
+            .as_ref()
+            .unwrap()
+            .check_literal_text("test \u{131}\u{15f}\u{11f}");
+        press_escape(app, window);
+        assert_eq!(std::fs::read(&path).unwrap(), data);
+        std::fs::write(&path, b"{\\rtf1\\ansi incomplete\r\n\0").unwrap();
+        assert!(reader::page_count(&url).is_err());
+    }
+    let txt = std::fs::read_to_string("samples/sample.txt").unwrap();
+    let sample = dir.join("Example.txt");
+    std::fs::write(&sample, &txt).unwrap();
+    let url = NSURL::from_file_path(&sample).unwrap();
+    assert_eq!(reader::page_count(&url), Ok(1));
+    assert!(delegate.open_with_policy(&url, LibraryPolicy::ExistingOnly));
+    delegate
+        .ivars()
+        .reader
+        .borrow()
+        .as_ref()
+        .unwrap()
+        .check_literal_text(&txt);
+    press_escape(app, window);
+    let unicode = "İstanbul — déjà vu 📖\r\n\t### <b>Text</b>";
+    let mut le = vec![0xff, 0xfe];
+    let mut be = vec![0xfe, 0xff];
+    le.extend(unicode.encode_utf16().flat_map(u16::to_le_bytes));
+    be.extend(unicode.encode_utf16().flat_map(u16::to_be_bytes));
+    for bytes in [format!("\u{feff}{unicode}").into_bytes(), le, be] {
+        std::fs::write(&sample, bytes).unwrap();
+        assert!(delegate.open_with_policy(&url, LibraryPolicy::ExistingOnly));
+        delegate
+            .ivars()
+            .reader
+            .borrow()
+            .as_ref()
+            .unwrap()
+            .check_literal_text(unicode);
+        press_escape(app, window);
+    }
+    for invalid in [
+        &b""[..],
+        b" \r\n\t",
+        b"abc\0def",
+        b"\xff\xfe\x01",
+        b"\xff\xfe\x00\xd8",
+    ] {
+        std::fs::write(&sample, invalid).unwrap();
+        assert!(reader::page_count(&url).is_err());
+    }
+    for ext in ["doc", "docx", "rtf", "txt"] {
+        let path = dir.join(format!("Document.{}", ext.to_ascii_uppercase()));
+        let original = if ext == "txt" {
+            format!("Lorem ipsum\n{}Lorem ipsum\nid sapien\n", txt.repeat(14)).into_bytes()
+        } else {
+            std::fs::read(format!("samples/sample.{ext}")).unwrap()
+        };
+        std::fs::write(&path, &original).unwrap();
+        let url = NSURL::from_file_path(&path).unwrap();
+        let count = reader::page_count(&url).unwrap();
+        assert!(count >= 2, "{ext}: {count} pages");
+        let cover = reader::cover(&url).unwrap();
+        assert!(cover.isValid() && cover.size().height <= 320.);
+        assert!(delegate.open_with_policy(&url, LibraryPolicy::ExistingOnly));
+        let reader = delegate.ivars().reader.borrow().clone().unwrap();
+        reader.check_reset(1);
+        assert!(!delegate.ivars().storage.contains_document(&path).unwrap());
+        press_escape(app, window);
+        let bad = dir.join(format!("Invalid.{ext}"));
+        std::fs::write(
+            &bad,
+            if ext == "txt" {
+                &b"\xff\xff"[..]
+            } else {
+                &original[..64]
+            },
+        )
+        .unwrap();
+        let invalid = NSURL::from_file_path(bad).unwrap();
+        let batch = NSArray::from_slice(&[&*url, &*invalid]);
+        let (added, failed) = delegate.add_documents(&batch).unwrap();
+        assert_eq!((added, failed.len()), (1, 1));
+        assert!(delegate.open(&url));
+        let reader = delegate.ivars().reader.borrow().clone().unwrap();
+        reader.check_text_documents(count);
+        assert!(Reader::open(window, &invalid).is_err());
+        reader.check_reset(2);
+        press_escape(app, window);
+        assert!(delegate.open_with_policy(&url, LibraryPolicy::ExistingOnly));
+        delegate
+            .ivars()
+            .reader
+            .borrow()
+            .as_ref()
+            .unwrap()
+            .check_reset(2);
+        press_escape(app, window);
+        assert_eq!(std::fs::read(path).unwrap(), original);
+    }
 }

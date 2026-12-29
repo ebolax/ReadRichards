@@ -455,6 +455,12 @@ impl Storage {
         let saved = store.settings()?;
         assert_eq!(saved.extra["reader"]["mode"], "Continuous");
         assert_eq!(saved.extra["reader"]["extra"], 7);
+        fs::write(&store.settings, r#"{"reader":{"mode":"Focus","zoom":125}}"#)?;
+        let horizontal = store.reader_preferences()?;
+        assert_eq!(horizontal.mode, crate::reader::layout::Mode::Horizontal);
+        assert_eq!(horizontal.zoom, 125);
+        store.save_reader(horizontal)?;
+        assert_eq!(store.settings()?.extra["reader"]["mode"], "Horizontal");
         fs::write(&store.settings, "{invalid")?;
         assert!(store.save_frame(frame).is_err());
         assert!(store.save_theme(Theme::Dark).is_err());

@@ -54,6 +54,61 @@ cat > "$contents/Info.plist" <<PLIST
       <key>LSHandlerRank</key><string>Alternate</string>
       <key>LSItemContentTypes</key><array><string>com.adobe.pdf</string></array>
     </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Microsoft Word document</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.microsoft.word.doc</string>
+        <string>org.openxmlformats.wordprocessingml.document</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Comic book archive</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>org.ebolax.readrichards.cbz</string>
+        <string>org.ebolax.readrichards.cbr</string>
+        <string>org.ebolax.readrichards.cb7</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Text document</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.rtf</string>
+        <string>public.plain-text</string>
+      </array>
+    </dict>
+  </array>
+  <key>UTImportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>org.ebolax.readrichards.cbz</string>
+      <key>UTTypeDescription</key><string>CBZ comic book</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict><key>public.filename-extension</key><array><string>cbz</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>org.ebolax.readrichards.cbr</string>
+      <key>UTTypeDescription</key><string>CBR comic book</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict><key>public.filename-extension</key><array><string>cbr</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>org.ebolax.readrichards.cb7</string>
+      <key>UTTypeDescription</key><string>CB7 comic book</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict><key>public.filename-extension</key><array><string>cb7</string></array></dict>
+    </dict>
   </array>
 </dict>
 </plist>

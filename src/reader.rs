@@ -13,12 +13,13 @@ use std::rc::Rc;
 
 mod document;
 pub(crate) mod layout;
+mod paged;
 mod sidebar;
 use layout::{Direction, Layout, Mode, Preferences, Wide};
 mod mouse;
 mod pdf;
 use document::{DocumentReader, ReaderCapabilities};
-pub(crate) use pdf::load_pdf;
+pub(crate) use document::{cover, page_count};
 mod controls;
 #[cfg(test)]
 mod smoke;
@@ -287,7 +288,7 @@ impl Reader {
     }
 
     fn focus_document(&self) {
-        let view = self.ivars().document.view();
+        let view = self.ivars().document.focus_view();
         if let Some(window) = view.window() {
             window.makeFirstResponder(Some(view));
         }
@@ -403,9 +404,7 @@ impl Reader {
             page = spreads[number - 1];
             pair = spreads.get(page) == Some(&page);
         }
-        let steps = if prefs.mode == Mode::Focus {
-            4
-        } else if wide && prefs.wide == Wide::Split {
+        let steps = if wide && prefs.wide == Wide::Split {
             2
         } else {
             1
@@ -454,7 +453,9 @@ impl Reader {
         let Some(responder) = window.firstResponder() else {
             return false;
         };
-        if responder.downcast_ref::<objc2_app_kit::NSText>().is_some()
+        if responder
+            .downcast_ref::<objc2_app_kit::NSText>()
+            .is_some_and(|text| text.isEditable())
             || !responder
                 .downcast_ref::<NSView>()
                 .is_some_and(|v| v.isDescendantOf(self.ivars().document.view()))
@@ -506,7 +507,7 @@ impl Reader {
         s.step.set(0);
         self.update_page();
         let p = s.prefs.get();
-        p.wide != Wide::Keep || p.mode != Mode::Continuous
+        p.wide != Wide::Keep || !matches!(p.mode, Mode::Continuous | Mode::Horizontal)
     }
 
     fn update_page(&self) {

@@ -2,51 +2,49 @@
 
 <img src="assets/ReadRichards.png" width="128" alt="ReadRichards app icon">
 
-ReadRichards is a native PDF reader for Apple Silicon Macs running macOS 14 Sonoma or later. It uses Rust, AppKit and PDFKit. Browse a local collection, resume a book or open a PDF for a single reading session. Files stay in their original locations. The interface is available in **English** and **Türkçe**.
+ReadRichards is a native document and comic book reader for **Apple Silicon Macs running macOS 14 Sonoma or later**. Open a local file for a single session or add it to your Library to pick up where you left off. Your files stay in their original locations.
 
-[![ReadRichards screenshot](screenshot3.png)](screenshot3.png)
+The interface is available in **English, Turkish, German, Spanish, and French**. You can read **PDF, DOC, DOCX, RTF, and TXT** documents and open **CBZ, CBR, and CB7** comic book archives without unpacking them.
 
-[![ReadRichards screenshot](screenshot1.png)](screenshot1.png)
+[Getting started](#getting-started) · [Supported formats](#supported-formats) · [Library](#library) · [Reading modes](#reading-modes) · [Keyboard and mouse](#keyboard-and-mouse) · [Appearance and language](#appearance-and-language) · [Build and run](#build-and-run)
 
-[Getting started](#getting-started) · [Appearance and language](#appearance-and-language) · [Library](#library) · [Reader](#reader) · [Keyboard and mouse](#keyboard-and-mouse) · [Build and run](#build-and-run) · [Diagnostics](#diagnostics) · [Local packaging](#local-packaging)
-
-For release notes, see [CHANGELOG.md](CHANGELOG.md).
+[![ReadRichards Library](screenshot3.png)](screenshot3.png)
 
 ## Getting started
 
-ReadRichards opens to **Home** in the Library. Library and Reader share one window. You can read one local, unlocked PDF at a time. The app currently supports PDF only and has no link import.
+ReadRichards opens to **Home**. Choose how you want to read a document.
 
-At the top right, choose **Open Document** on the left for a single reading session or **Add to Library** on the right to import one or more PDFs.
+- **Open Document (⌘O)** opens one file immediately. Opening a file from Finder works the same way. If the file is already in your Library, Reader resumes at the saved page. Otherwise, you can read it without creating a Library entry.
+- **Add to Library (⇧⌘O)** adds one or more files without opening them. Double-click a cover to start reading. ReadRichards saves your page automatically.
+- **Add to Library** in Reader saves the open document and your current page. Use it if you decide to keep reading a file you opened with ⌘O.
 
-| Action | What opens | What ReadRichards remembers |
-| --- | --- | --- |
-| **Open Document** or **File → Open Document…** (⌘O) | One PDF opens immediately in Reader. | An unlisted PDF stays outside the Library and has no saved page. A listed PDF resumes and saves progress as usual. |
-| **Add to Library** or **File → Add to Library…** (⇧⌘O) | Choose one or more PDFs and stay in Library. | New paths appear as **Unread**. Existing paths keep their progress, favorites and hidden status. |
-| **Open in Reader** or double-click a cover | The selected Library document. | Starts on page 1 or resumes the saved page. |
-| **Continue Reading** | The document shown on the featured card. | Resumes its saved page. |
-| Open a PDF from Finder | Reader opens directly, including when the app starts. | As with ⌘O, only existing Library entries resume and save progress automatically. |
-| **Add to Library** in Reader | The current PDF stays open on the same page. | Saves the current page and tracks subsequent reading progress. |
-| Pass a PDF path on the command line | The supplied PDF opens in Reader. | A successful open registers a new path or resumes an existing entry. |
+Press **Esc** to return to your Library. Closing the main window quits the app.
 
-For an unlisted PDF, the Reader toolbar shows **＋ Add to Library** beside the back button. In a narrow window, look for **＋**. Click once to add the open PDF without a file picker. The button disappears when the entry is saved. If you leave Reader without adding the PDF, it stays outside Library.
+For example, open a comic with ⌘O, turn to page 3 and click **Add to Library**. Press Esc, then double-click its cover. Reader opens on page 3.
 
-Both file pickers start in the folder of the last successfully opened document when that folder still exists. This works across restarts, including after opening an unlisted PDF. Adding files alone leaves the remembered folder unchanged. Cancelling the picker or failing to open a replacement keeps the current document and the last successful path.
+[![ReadRichards Reader](screenshot1.png)](screenshot1.png)
 
-[![ReadRichards screenshot](screenshot2.png)](screenshot2.png)
+## Supported formats
 
-## Appearance and language
+You can read one local, unencrypted document at a time. All eight formats support the four [reading modes](#reading-modes), first-page covers and saved progress in the Library.
 
-Open **ReadRichards → Settings…** or press **⌘,** in Library or Reader. This separate window controls the app’s appearance and language. Use the [Reader Settings sidebar](#reader-settings) for page layout, zoom and reading direction.
+| Format | What to expect |
+| --- | --- |
+| **PDF** | Search and select text. Copying depends on the document’s permissions. Apple’s Live Text may also recognize text in scanned pages. |
+| **DOC, DOCX** | Read Word documents without installing Microsoft Word. Older RTF documents saved with a `.doc` extension also open directly. |
+| **RTF** | Read formatted text, including older RTF files with Turkish characters. |
+| **TXT** | A fixed-width font preserves indentation and displays markup literally. Use UTF-8 (with or without a byte order mark) or UTF-16 with a byte order mark. |
+| **CBZ, CBR, CB7** | Read comics in ZIP, RAR or 7-Zip archives without unpacking them. Pages are images, so text search, selection and copying are unavailable. |
 
-| Setting | Default | Choices |
-| --- | --- | --- |
-| **Appearance** | System | **System** follows your Mac as it switches between light and dark. **Light** and **Dark** keep the app in the selected mode. |
-| **Interface Font** | System | **System**, **SF Pro Rounded**, **Manrope**, **Inter**, **Plus Jakarta Sans**, **DM Sans** and **Outfit**. |
-| **Language** | English | Choose **English**, **Türkçe** or **System**. System uses Turkish when it is your Mac’s primary language and English otherwise. |
+### Word and text documents
 
-Settings apply immediately and persist across launches. The [bundled fonts](#interface-font-licenses) need no installation. Appearance and font choices affect the interface only. PDF pages retain their original colors and fonts.
+ReadRichards lays out DOC, DOCX, RTF and TXT files on A4 pages. Zooming or resizing the window keeps page numbers stable. Page breaks and fonts may differ from the original application. Complex tables, fields, charts and embedded objects may change or be omitted.
 
-To switch to Turkish, press **⌘,** and choose **Language → Türkçe**. To switch back, choose **Dil → English**. You can change languages without losing your place or your search. Standard macOS dialogs may use your Mac’s language.
+### Comic archives
+
+ReadRichards displays images in natural filename order, so `2.jpg` comes before `10.jpg`. Nested folders are supported. Hidden files, macOS metadata and non-image files are skipped. The first image becomes the cover.
+
+Use a single unencrypted archive containing JPEG, PNG, GIF, WebP, BMP or TIFF images. A damaged page or a compression method unsupported by your version of macOS can prevent opening. Large books need temporary disk space. Each book can contain up to 10,000 pages and 2 GiB of unpacked image data. Each image must fit within 64 MiB and 64 megapixels.
 
 ## Library
 
@@ -54,52 +52,47 @@ To switch to Turkish, press **⌘,** and choose **Language → Türkçe**. To sw
 
 | Collection | Contents |
 | --- | --- |
-| **Home** | Highlights the most recently opened book in progress, falling back to the first visible entry. **Recently added** shows the latest additions. |
-| **Library** | All non-hidden entries, newest additions first. |
-| **Continue** | Documents whose saved page is past the first page and before the last. |
-| **Favorites** | Visible documents marked as favorites. |
-| **Hidden** | Documents excluded from every other collection. |
+| **Home** | Your most recently opened book in progress, or the first visible book, plus recent additions. |
+| **Library** | All visible books, newest additions first. |
+| **Continue** | Books you’ve read past the first page but haven’t finished. |
+| **Favorites** | Visible books you’ve marked as favorites. |
+| **Hidden** | Books excluded from the other collections. |
 
-**Search your library** filters the current collection by filename or path as you type. Matching ignores case. Switching collections clears the query. To search the text inside a PDF, open it and press ⌘F.
+**Search your library** filters the current collection by filename or path as you type. Switching collections clears the search. To search inside an open document, press **⌘F**.
 
-The grid shows up to 12 documents at a time. Use **Previous** and **Next** for larger collections. Cards show page counts, unread or favorite indicators and progress.
+The grid shows **24 books per page**. Scroll to see the remaining rows. When there are more than 24 results, use **Next** and **Previous** to move between pages.
 
-Select a cover to inspect the document. A wide window shows the details panel on the right with the last opening time and file location. Smaller windows put the selected document and its actions above the grid. At narrow widths, the collection buttons move into a row.
+Select a cover to see the full title, reading progress, last opened date and file location. Right-click a cover or title to act on that book, even when another book is selected.
 
-Library uses the first page of each PDF as its cover. It [caches covers locally](#settings-and-library-data) for faster browsing and refreshes them when the original files change.
+### Manage your books
 
-### Manage documents
+- **Add to Favorites** marks a book for quick access.
+- **Hide** keeps a book out of the other collections while preserving its progress and favorite status. Choose **Unhide** in Hidden to bring it back.
+- **Reveal in Finder** shows the original file.
+- **Remove from Library…** asks for confirmation, then clears the book’s progress, flags and cached cover. **The file stays on disk.** Adding it again starts a new reading history.
 
-Use the details panel or right-click a cover, title or page-count label. **The context menu acts on the document you clicked**, even if another document is selected in the panel.
+ReadRichards identifies each book by its file path. Two files with the same name in different folders have separate reading histories. Adding a file again at the same path preserves its existing progress. When you add several files, ReadRichards skips duplicates and reports any files it couldn’t open.
 
-| Action | Result |
-| --- | --- |
-| **Open in Reader** | Opens the document at its saved page. |
-| **Add to Favorites** / **Remove from Favorites** | Toggles the favorite mark. The panel shows an outline heart for **Favorite** and a filled heart for **Favorited**. |
-| **Hide** / **Unhide** | Moves the entry into or out of Hidden. Progress and favorite status survive. |
-| **Reveal in Finder** | Shows the original PDF in Finder. The compact layout shortens the label to **Reveal**. |
-| **Remove from Library…** | Asks for confirmation and shows the full path. Confirming clears the entry, progress, flags and cached cover. **The PDF stays on disk.** |
+If a file moves, its entry shows **File unavailable**. Restore the file to its original location to keep its history. Adding it from the new location creates a separate entry.
 
-Choose **Hide** to keep a book and its reading position out of the other collections. Choose **Remove from Library…** to forget the entry. Cancelling removal leaves everything intact. Adding a removed PDF again creates an unread entry.
-
-### Duplicate, unavailable and invalid files
-
-- ReadRichards identifies documents by path. Two files named `Issue 1.pdf` in different folders have independent progress. Adding a moved file at its new path creates a separate entry.
-- Adding a batch skips duplicates, including hidden entries. If some PDFs are locked, unreadable or empty, valid files are still added. The alert reports failures and lists up to five examples.
-- A missing PDF remains listed as **File unavailable**. You can still change its flags or remove the entry. Restore the file at its original path to use that entry again. If the replacement has fewer pages, Reader resumes at the last available page.
+[![ReadRichards screenshot](screenshot2.png)](screenshot2.png)
 
 ## Reader
 
-Press **Esc**, use **Back to Library (Esc)** at the top left or choose **File → Back to Library** (⎋). Narrow windows show a back arrow and **Esc**. Closing the main window with ⌘W quits the app. Use Esc to keep the Library open.
+### Reading modes
 
-Use the bottom slider or enter a page number to jump directly to a page. The toolbar buttons and navigation keys move one step in the current layout. Choose a mode in the toolbar or open **Reader Settings** on the right.
+Choose a mode in the toolbar or in **Reader Settings**. Use the page slider or press **⌘L** to jump to a specific page.
 
-| Mode | One navigation step |
+| Mode | How it works |
 | --- | --- |
-| **Single page** | Move one page, or one half of a wide page when Split is active. |
-| **Spreads** | Read the cover alone, then pages 2–3, 4–5 and so on. A sheet wider than 1.15 times its height stands alone and restarts pairing. |
-| **Panel focus** | Visit four fixed regions of each page, starting at the top in reading order. |
-| **Continuous** | Scroll vertically or use the navigation keys to turn pages. This is the default mode. Turn off Page gap for uninterrupted scrolling. |
+| **Single page** | Read one page at a time. If a page fits vertically, scrolling turns the page immediately. |
+| **Spreads** | Read the cover alone, then pages 2–3, 4–5 and so on. Wide pages stand alone and pairing resumes afterward. |
+| **Horizontal** | Read a continuous row of pages. Scroll down to advance, scroll up to go back or swipe horizontally on a trackpad. |
+| **Continuous** | Scroll vertically through the document. This is the default mode. |
+
+**For manga**, try **Horizontal** with **Direction → Right to left** and **Fit → Smart**. Page 1 starts on the right. Scroll down to bring page 2 into view from the left. Turn off **Page gap** for a seamless row.
+
+**For enlarged pages**, use the wheel to read down the page in Single page or Spreads. Once you reach the bottom, scroll again to advance. Scroll up at the top to go back. You can also use the navigation keys to turn pages directly.
 
 ### Keyboard and mouse
 
@@ -109,63 +102,70 @@ Use the bottom slider or enter a page number to jump directly to a page. The too
 | Return to Library | Esc |
 | Next page or layout step | →, ↓, Page Down or ⌘] |
 | Previous page or layout step | ←, ↑, Page Up or ⌘[ |
-| Jump to a page | ⌘L, enter a number from 1 through the page count and press Return |
+| Jump to a page | ⌘L, enter the page number and press Return |
 | First or last page | **Go → First Page** or **Go → Last Page** |
+| Scroll or turn pages | Scroll down to advance or up to go back. |
 | Pan | Hold ⌘ and drag with the left mouse button |
 | Zoom around the pointer | Hold ⌘ and scroll over the document |
 | Fit the current page or spread | Hold ⌘ and press the middle mouse button or scroll wheel |
 | Select text | Drag across text or use ⇧⌘A to select the current page’s text |
-| Copy selected text | ⌘C when the PDF permits copying |
+| Copy selected text | ⌘C |
 | Search the document | ⌘F, type a query and press Return |
 | Search for selected text | ⌘E |
 | Next or previous match | ⌘G or ⇧⌘G, or the down and up buttons |
 | Clear results | **Edit → Clear Search** or the search field’s clear button |
 
-With the document focused, pressing → on the cover in Spreads moves to pages 2–3. In Panel focus the same key advances to the next region. The six navigation keys keep their directions in right-to-left mode. They stop at the ends of the document. Text fields retain their editing keys.
-
-**Inspect a detail.** Point at it and hold ⌘ while scrolling to zoom in. Hold ⌘ and drag to reposition the enlarged page. The page follows the pointer until it reaches a scroll boundary. Release the mouse button to finish. Command-middle-click fits the page or spread into the reading area while keeping the current layout. Ordinary scrolling and text selection remain available without ⌘.
+The navigation keys keep their directions in right-to-left mode. For example, **→** still advances to the next page or spread. When you’re typing in a search or page field, the arrow keys move the cursor.
 
 ### Reader Settings
 
-Reader Settings is a sidebar in the document window. Its preferences apply across documents and launches. Reading progress is saved separately for each Library path.
+Reader preferences apply across documents and launches. Each Library book keeps its own page number.
 
 | Setting | Behavior |
 | --- | --- |
-| **Page gap** | Show or hide spacing and set the gap from 0 to 64 points. |
-| **Direction** | Auto reads the PDF viewer preference and defaults to left to right. Right to left reverses the slider, toolbar arrow positions, spread order and focus order. |
-| **Fit** | Smart uses page width for Continuous, the full page for ordinary paginated views and a closer view for focus regions. Choose Page, Width or Height to override the base fit. |
-| **Zoom** | Adjust from 25% to 500% with the slider, −/+, reset or the 100%, 150%, 200% and 300% presets. Command-scroll updates the same value. |
-| **Trim margins** | Adds 3.5% magnification without cropping the PDF. |
-| **Wide pages** | Keep the full page, Split it into two steps or Rotate it clockwise. Panel focus retains four steps. |
-| **Page number** | Toggle the overlay showing the page, spread or current region. |
-| **Keep screen awake** | Prevent display sleep while reading. Returning to Library releases the request. |
-
-In **Single page** and **Spreads**, **Page** and **Smart** adjust to each page or spread as you turn. Zoom is relative to the selected fit. To see the whole page even with margin trimming or panel focus enabled, hold **⌘** and click the middle mouse button.
+| **Page gap** | Adjust the space between pages or turn it off for uninterrupted scrolling. |
+| **Direction** | Auto follows the PDF’s reading direction when available and otherwise starts on the left. Choose **Right to left** to reverse the page order in Spreads and Horizontal, the slider and the toolbar arrows. |
+| **Fit** | Smart fits the page height in Horizontal, the width in Continuous and the full page or spread in paginated modes. Choose **Page**, **Width** or **Height** to override it. |
+| **Zoom** | Zoom from 25% to 500% relative to the selected fit. |
+| **Trim margins** | Enlarge the page slightly to reduce visible margins. |
+| **Wide pages** | Keep the full page, split it into two reading steps or rotate it clockwise. |
+| **Page number** | Show or hide the current page, spread or half-page indicator. |
+| **Keep screen awake** | Prevent display sleep while reading. Returning to Library lets the display sleep normally. |
 
 ### Text search and Live Text
 
-Search ignores case, highlights matches temporarily and wraps at both ends. A plus sign after the result count means the scan is still running. Submitting a new query cancels the previous scan. The page indicator follows scrolling and navigation between matches.
+Press **⌘F** in a PDF, DOC, DOCX, RTF or TXT document, enter a word or phrase and press Return. Search ignores case and highlights matches. Use **⌘G** and **⇧⌘G** to move between results. Navigation wraps at either end. In PDFs, a plus sign after the result count means the search is still running.
 
-PDFKit can use Apple’s built-in Live Text on demand for text in PDF images. For example, you may be able to find a printed word on a scanned page with ⌘F even when the PDF has no embedded text. Recognition varies by page. ReadRichards relies on PDFKit for this feature and includes no separate OCR engine.
+**Live Text is available only in PDFs.** Depending on the scan, you may be able to search for a printed word even when the page has no embedded text. Word and text documents use only the text imported from the file.
+
+## Appearance and language
+
+Press **⌘,** in Library or Reader to open **ReadRichards → Settings…**. Changes take effect immediately and are saved for future sessions.
+
+- **Language** defaults to **English**. Choose **Türkçe**, **Deutsch**, **Español** or **Français**, or select **System** to follow your Mac’s primary language. Regional variants such as French (Canada) use the matching translation. Unsupported languages fall back to English.
+- **Appearance** follows your Mac by default. Choose **Light** or **Dark** to keep the app in one theme.
+- **Interface Font** defaults to **System**. You can also choose **SF Pro Rounded**, **Manrope**, **Inter**, **Plus Jakarta Sans**, **DM Sans** or **Outfit**. The [bundled fonts](#interface-font-licenses) need no installation.
+
+You can change the interface language without losing your place or search. Standard macOS dialogs may still use your Mac’s language. Appearance and font settings affect only the interface.
 
 ## Settings and library data
 
-Cargo launches, direct executable launches and the packaged app share `~/Library/Application Support/org.ebolax.readrichards/` for the current macOS account.
+ReadRichards stores its data in `~/Library/Application Support/org.ebolax.readrichards/` for the current macOS account.
 
 - **`settings.json`** stores window size and position, appearance, font, language, Reader preferences and the last opened file path.
 - **`Covers/`** stores cover thumbnails. To clear the cache, quit ReadRichards and delete only this folder. Library recreates covers as needed.
-- **`library.sqlite3`** stores file paths, reading progress, favorites and hidden status. Your PDFs stay in their original locations.
+- **`library.sqlite3`** stores file paths, reading progress, favorites and hidden status. Your files stay in their original locations.
 
 ## Build and run
 
-Install Xcode developer tools and native ARM64 Rust 1.101 or later. Both the Cargo package and executable are named `readrichards`. The [Cargo configuration](.cargo/config.toml) targets `aarch64-apple-darwin` and sets the minimum macOS version to 14.0. Run these commands from the repository root.
+ReadRichards uses Rust, AppKit and PDFKit. Install Xcode developer tools and native ARM64 Rust 1.101 or later. Both the Cargo package and executable are named `readrichards`. The [Cargo configuration](.cargo/config.toml) targets `aarch64-apple-darwin` and sets the minimum macOS version to 14.0. Run these commands from the repository root.
 
 ```sh
 cargo run --locked --bin readrichards
 cargo run --locked --bin readrichards -- "/path/to/document.pdf"
 ```
 
-The first command opens Library Home. The second registers the supplied PDF and opens Reader. To read an unlisted PDF without registering it, open it from Finder or use ⌘O.
+The first command opens Library Home. The second registers the supplied document and opens Reader. To read an unlisted document without registering it, open it from Finder or use ⌘O.
 
 ### Diagnostics
 
@@ -189,17 +189,17 @@ cargo build --locked --bin readrichards
 cargo test --locked
 ```
 
-The [AppKit smoke test](src/smoke.rs) requires a graphical macOS session and uses temporary PDFs, settings and a database. The invalid-file test can produce a Core Graphics warning even when the test passes.
+The [AppKit smoke test](src/smoke.rs) requires a graphical macOS session and uses generated PDFs, temporary copies of the Word, RTF, TXT and comic samples, settings and a database. The invalid-file test can produce a Core Graphics warning even when the test passes.
 
 ### Sample documents
 
-The [samples/](samples/) folder contains documents for manual testing. Press **⌘O** and choose [sample.pdf](samples/sample.pdf) to try the Reader without adding the file to your Library. Only PDFs are currently supported.
+The [samples/](samples/) folder contains documents for manual testing. Press **⌘O** and choose [sample.pdf](samples/sample.pdf), [sample.doc](samples/sample.doc), [sample.docx](samples/sample.docx), [sample.rtf](samples/sample.rtf), [sample.txt](samples/sample.txt), [sample.cbz](samples/sample.cbz), [sample.cbr](samples/sample.cbr) or [sample.cb7](samples/sample.cb7) to try Reader without adding the file to your Library. Each comic sample contains four pages.
 
 ### Interface translations
 
-The [English](locales/en.json) and [Turkish](locales/tr.json) translations are bundled with the app. When editing them, keep the same keys and named placeholders such as `{page}` and `{total}`. Run `cargo test --locked` to check both files, then rebuild the app.
+The [English](locales/en.json), [Turkish](locales/tr.json), [German](locales/de.json), [Spanish](locales/es.json) and [French](locales/fr.json) translations are bundled with the app. When editing them, keep the same keys and named placeholders such as `{page}` and `{total}`. Run `cargo test --locked` to check all five catalogs, then rebuild the app.
 
-To add a language, translate a copy of the English catalog in `locales/`, add its display name to each catalog and register it in [src/i18n.rs](src/i18n.rs).
+To add a language, translate a copy of the English catalog in `locales/`, add its display name to each catalog and register it in [src/i18n.rs](src/i18n.rs). Test the language switch in both Library and Reader in [src/smoke.rs](src/smoke.rs).
 
 ## Local packaging
 

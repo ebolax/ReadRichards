@@ -1,0 +1,678 @@
+//! Shared AppKit viewport for comic images and native text pages.
+mod archive;
+mod text;
+use super::{
+    DocumentReader, Reader, ReaderCapabilities,
+    layout::{Layout, Wide},
+};
+use crate::window::rect;
+use archive::Book;
+use objc2::{
+    AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send,
+    rc::{Retained, Weak},
+    sel,
+};
+use objc2_app_kit::{
+    NSAffineTransformNSAppKitAdditions, NSCompositingOperation, NSEvent, NSEventPhase,
+    NSGraphicsContext, NSImage, NSScrollView, NSView, NSViewBoundsDidChangeNotification,
+};
+use objc2_foundation::{
+    MainThreadMarker, NSAffineTransform, NSNotification, NSNotificationCenter, NSPoint, NSRect,
+    NSSize,
+};
+use std::{
+    cell::{Cell, RefCell},
+    path::Path,
+};
+use text::TextDocument;
+
+fn is_text(format: &str) -> bool {
+    matches!(format, "doc" | "docx" | "rtf" | "txt")
+}
+
+pub(super) fn count(path: &Path, format: &str) -> Result<usize, &'static str> {
+    if is_text(format) {
+        return Ok(TextDocument::open(path, format)?.count());
+    }
+    archive::count(path, format)
+}
+
+enum Content {
+    Comic(Book),
+    Text(TextDocument),
+}
+
+impl Content {
+    fn size(&self, index: usize) -> NSSize {
+        match self {
+            Self::Comic(book) => book.pages[index].size,
+            Self::Text(_) => text::PAPER,
+        }
+    }
+}
+
+pub(super) fn cover(path: &Path, format: &str) -> Option<Retained<NSImage>> {
+    if is_text(format) {
+        return Some(TextDocument::open(path, format).ok()?.cover());
+    }
+    let image = archive::first_image(path, format)?;
+    let size = image.size();
+    let scale = (240. / size.width).min(320. / size.height);
+    let thumb = NSImage::initWithSize(
+        NSImage::alloc(),
+        NSSize::new((size.width * scale).ceil(), (size.height * scale).ceil()),
+    );
+    #[allow(deprecated)]
+    {
+        thumb.lockFocus();
+        image.drawInRect(NSRect::new(NSPoint::ZERO, thumb.size()));
+        thumb.unlockFocus();
+    }
+    Some(thumb)
+}
+
+#[derive(Clone, Copy)]
+struct Sheet {
+    index: usize,
+    frame: NSRect,
+    rotate: bool,
+}
+
+struct CanvasState {
+    content: Content,
+    sheets: RefCell<Vec<Sheet>>,
+    images: RefCell<Vec<(usize, Retained<NSImage>)>>,
+    page: Cell<usize>,
+    controller: RefCell<Option<Weak<Reader>>>,
+    layout: Cell<Option<Layout>>,
+    updating: Cell<bool>,
+}
+
+define_class!(
+    // SAFETY: This NSView and all its notifications live on the AppKit thread.
+    #[unsafe(super = NSView)]
+    #[name = "ReadRichardsPageCanvas"]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = CanvasState]
+    struct Canvas;
+
+    impl Canvas {
+        #[unsafe(method(acceptsFirstResponder))]
+        fn accepts_focus(&self) -> bool { true }
+
+        #[unsafe(method(isFlipped))]
+        fn flipped(&self) -> bool { true }
+
+        #[unsafe(method(drawRect:))]
+        fn draw(&self, dirty: NSRect) {
+            self.draw_pages(dirty);
+        }
+
+        #[unsafe(method(pagesScrolled:))]
+        fn scrolled(&self, _: &NSNotification) {
+            self.update_progress();
+        }
+    }
+);
+
+impl Canvas {
+    fn draw_pages(&self, dirty: NSRect) {
+        let s = self.ivars();
+        for sheet in s.sheets.borrow().iter() {
+            let r = sheet.frame;
+            if r.origin.x + r.size.width <= dirty.origin.x
+                || r.origin.x >= dirty.origin.x + dirty.size.width
+                || r.origin.y + r.size.height <= dirty.origin.y
+                || r.origin.y >= dirty.origin.y + dirty.size.height
+            {
+                continue;
+            }
+            let Content::Comic(book) = &s.content else {
+                objc2_app_kit::NSColor::whiteColor().setFill();
+                objc2_app_kit::NSBezierPath::fillRect(r);
+                continue;
+            };
+            let mut images = s.images.borrow_mut();
+            let image = if let Some(i) = images.iter().position(|(n, _)| *n == sheet.index) {
+                images.remove(i).1
+            } else if let Some(img) = book.image(sheet.index) {
+                img
+            } else {
+                continue;
+            };
+            images.insert(0, (sheet.index, image.clone()));
+            images.truncate(3);
+            drop(images);
+            NSGraphicsContext::saveGraphicsState_class();
+            let dst = if sheet.rotate {
+                let transform = NSAffineTransform::transform();
+                transform.translateXBy_yBy(r.origin.x + r.size.width, r.origin.y);
+                transform.rotateByDegrees(90.);
+                transform.concat();
+                rect(0., 0., r.size.height, r.size.width)
+            } else {
+                r
+            };
+            // SAFETY: The source is the entire image and no drawing hints are supplied.
+            unsafe {
+                image.drawInRect_fromRect_operation_fraction_respectFlipped_hints(
+                    dst,
+                    NSRect::ZERO,
+                    NSCompositingOperation::SourceOver,
+                    1.,
+                    true,
+                    None,
+                );
+            }
+            NSGraphicsContext::restoreGraphicsState_class();
+        }
+    }
+
+    fn update_progress(&self) {
+        let s = self.ivars();
+        let Some(layout) = s.layout.get().filter(|l| l.continuous()) else {
+            return;
+        };
+        if s.updating.get() {
+            return;
+        }
+        let visible = self.visibleRect();
+        let sheets = s.sheets.borrow();
+        let i = if layout.horizontal() {
+            let middle = visible.origin.x + visible.size.width / 2.;
+            if visible.origin.x <= 0.5 {
+                0
+            } else if visible.origin.x + visible.size.width >= self.bounds().size.width - 0.5 {
+                sheets.len() - 1
+            } else {
+                sheets.partition_point(|sheet| {
+                    sheet.frame.origin.x + sheet.frame.size.width + layout.gap() / 2. < middle
+                })
+            }
+        } else {
+            let middle = visible.origin.y + visible.size.height / 2.;
+            sheets.partition_point(|sheet| sheet.frame.origin.y + sheet.frame.size.height < middle)
+        };
+        let page = sheets[i.min(sheets.len() - 1)].index + 1;
+        drop(sheets);
+        if s.page.replace(page) != page
+            && let Some(reader) = s.controller.borrow().as_ref().and_then(Weak::load)
+        {
+            reader.native_page_changed();
+        }
+    }
+}
+
+pub(super) struct Paged {
+    scroll: Retained<NSScrollView>,
+    canvas: Retained<Canvas>,
+    turned_in_gesture: Cell<bool>,
+}
+
+impl Paged {
+    fn text(&self) -> Option<&TextDocument> {
+        match &self.canvas.ivars().content {
+            Content::Text(text) => Some(text),
+            Content::Comic(_) => None,
+        }
+    }
+
+    pub fn open(
+        mtm: MainThreadMarker,
+        path: &Path,
+        format: &str,
+        area: NSRect,
+    ) -> Result<Self, &'static str> {
+        let content = if is_text(format) {
+            Content::Text(TextDocument::open(path, format)?)
+        } else {
+            Content::Comic(Book::open(path, format)?)
+        };
+        let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), area);
+        scroll.setHasVerticalScroller(true);
+        scroll.setHasHorizontalScroller(true);
+        scroll.setAutohidesScrollers(true);
+        let canvas = Canvas::alloc(mtm).set_ivars(CanvasState {
+            content,
+            sheets: RefCell::default(),
+            images: RefCell::default(),
+            page: Cell::new(1),
+            controller: RefCell::default(),
+            layout: Cell::default(),
+            updating: Cell::default(),
+        });
+        // SAFETY: Initialize the NSView subclass using its designated initializer.
+        let canvas: Retained<Canvas> =
+            unsafe { msg_send![super(canvas),initWithFrame: NSRect::new(NSPoint::ZERO,area.size)] };
+        scroll.setDocumentView(Some(&canvas));
+        Ok(Self {
+            scroll,
+            canvas,
+            turned_in_gesture: Cell::default(),
+        })
+    }
+
+    fn scroll_to(&self, x: f64, y: f64) {
+        let clip = self.scroll.contentView();
+        let bounds = NSRect::new(NSPoint::new(x, y), clip.bounds().size);
+        clip.scrollToPoint(clip.constrainBoundsRect(bounds).origin);
+        self.scroll.reflectScrolledClipView(&clip);
+    }
+
+    fn arrange(&self, l: Layout, anchor: Option<NSPoint>) {
+        let s = self.canvas.ivars();
+        s.updating.set(true);
+        s.layout.set(Some(l));
+        s.page.set(l.page);
+        self.place_sheets(l, anchor, self.scroll.bounds().size);
+        s.updating.set(false);
+    }
+
+    fn place_sheets(&self, l: Layout, anchor: Option<NSPoint>, viewport: NSSize) {
+        let s = self.canvas.ivars();
+        let gap = l.gap();
+        let start = if l.continuous() { 0 } else { l.page - 1 };
+        let end = if l.continuous() {
+            self.page_count()
+        } else {
+            l.page + usize::from(l.pair)
+        };
+        let mut sheets: Vec<_> = (start..end)
+            .map(|index| {
+                let mut size = s.content.size(index);
+                let rotate = l.prefs.wide == Wide::Rotate && self.wide(index + 1);
+                if rotate {
+                    std::mem::swap(&mut size.width, &mut size.height);
+                }
+                Sheet {
+                    index,
+                    frame: NSRect::new(NSPoint::ZERO, size),
+                    rotate,
+                }
+            })
+            .collect();
+        let mut target = l.page - 1 - start;
+        let row = l.pair || l.horizontal();
+        if row && l.rtl {
+            sheets.reverse();
+            target = sheets.len() - 1 - target;
+        }
+        if l.pair {
+            let a = sheets[0].frame.size;
+            let b = sheets[1].frame.size;
+            let scale = l.scale(
+                NSSize::new((viewport.width - gap).max(1.), viewport.height),
+                NSSize::new(a.width + b.width, a.height.max(b.height)),
+            );
+            for sheet in &mut sheets {
+                sheet.frame.size.width = (sheet.frame.size.width * scale).floor().max(1.);
+                sheet.frame.size.height = (sheet.frame.size.height * scale).floor().max(1.);
+            }
+        } else {
+            for sheet in &mut sheets {
+                let size = sheet.frame.size;
+                let scale = l.scale(viewport, size);
+                sheet.frame.size = NSSize::new(
+                    (size.width * scale).floor().max(1.),
+                    (size.height * scale).floor().max(1.),
+                );
+            }
+        }
+        let mut width = 0_f64;
+        let mut height = 0_f64;
+        for sheet in &sheets {
+            let size = sheet.frame.size;
+            if row {
+                width += size.width;
+                height = height.max(size.height);
+            } else {
+                width = width.max(size.width);
+                height += size.height;
+            }
+        }
+        if row {
+            width += gap * (sheets.len() - 1) as f64;
+        } else {
+            height += gap * (sheets.len() - 1) as f64;
+        }
+        let bounds = NSSize::new(width.max(viewport.width), height.max(viewport.height));
+        // Non-overlay horizontal scrollers reserve part of the page height.
+        // Measure only after determining whether this row actually overflows.
+        if l.horizontal()
+            && width > viewport.width
+            && viewport.height == self.scroll.bounds().size.height
+        {
+            self.canvas.setFrameSize(bounds);
+            self.scroll.tile();
+            let height = self.scroll.contentSize().height;
+            if height < viewport.height {
+                return self.place_sheets(l, anchor, NSSize::new(viewport.width, height));
+            }
+        }
+        let mut x = (bounds.width - width) / 2.;
+        let mut y = (bounds.height - height) / 2.;
+        for sheet in &mut sheets {
+            let size = sheet.frame.size;
+            sheet.frame.origin = if row {
+                let p = NSPoint::new(x, (bounds.height - size.height) / 2.);
+                x += size.width + gap;
+                p
+            } else {
+                let p = NSPoint::new((bounds.width - size.width) / 2., y);
+                y += size.height + gap;
+                p
+            };
+        }
+        let r = sheets[target].frame;
+        let (cx, cy) = l.center();
+        let mut dest = NSPoint::new(bounds.width * cx - viewport.width / 2., r.origin.y);
+        if l.horizontal() {
+            dest.x = r.origin.x + (r.size.width - viewport.width) / 2.;
+        }
+        if l.steps > 1 {
+            dest.x = r.origin.x + r.size.width * cx - viewport.width / 2.;
+            dest.y += r.size.height * cy - viewport.height / 2.;
+        }
+        if let Some(point) = anchor {
+            let p = self.canvas.convertPoint_fromView(point, Some(&self.scroll));
+            let old = s.sheets.borrow();
+            if let Some(sheet) = old.iter().find(|sheet| {
+                p.y >= sheet.frame.origin.y
+                    && p.y <= sheet.frame.origin.y + sheet.frame.size.height
+                    && p.x >= sheet.frame.origin.x
+                    && p.x <= sheet.frame.origin.x + sheet.frame.size.width
+            }) && let Some(new) = sheets.iter().find(|new| new.index == sheet.index)
+            {
+                let a = sheet.frame;
+                let b = new.frame;
+                let origin = self.canvas.visibleRect().origin;
+                dest.x =
+                    origin.x + b.origin.x + (p.x - a.origin.x) * b.size.width / a.size.width - p.x;
+                dest.y = origin.y + b.origin.y + (p.y - a.origin.y) * b.size.height / a.size.height
+                    - p.y;
+            }
+        }
+        if let Content::Text(text) = &s.content {
+            text.hide_pages();
+            for sheet in &sheets {
+                text.place(&self.canvas, sheet.index, sheet.frame);
+            }
+        }
+        s.sheets.replace(sheets);
+        self.canvas.setFrameSize(bounds);
+        self.canvas.setNeedsDisplay(true);
+        self.scroll_to(dest.x, dest.y);
+    }
+}
+
+impl DocumentReader for Paged {
+    fn capabilities(&self) -> ReaderCapabilities {
+        let text = self.text().is_some();
+        ReaderCapabilities {
+            search: text,
+            selection: text,
+        }
+    }
+    fn search(&self, query: &str) {
+        if let Some(text) = self.text() {
+            text.search(query);
+        }
+    }
+    fn match_count(&self) -> usize {
+        self.text().map_or(0, TextDocument::match_count)
+    }
+    fn show_match(&self, index: usize) {
+        if let Some(text) = self.text()
+            && let Some((page, range)) = text.hit(index)
+            && let Some(reader) = self
+                .canvas
+                .ivars()
+                .controller
+                .borrow()
+                .as_ref()
+                .and_then(Weak::load)
+        {
+            reader.render(page + 1);
+            text.select(page, range);
+        }
+    }
+    fn select_page_text(&self) -> bool {
+        self.text()
+            .is_some_and(|text| text.select_page(self.page() - 1))
+    }
+    fn selected_text(&self) -> Option<String> {
+        self.text()?.selected_text()
+    }
+
+    fn view(&self) -> &NSView {
+        &self.scroll
+    }
+    fn focus_view(&self) -> &NSView {
+        &self.canvas
+    }
+    fn page_count(&self) -> usize {
+        match &self.canvas.ivars().content {
+            Content::Comic(book) => book.pages.len(),
+            Content::Text(text) => text.count(),
+        }
+    }
+    fn page(&self) -> usize {
+        self.canvas.ivars().page.get()
+    }
+    fn wide(&self, page: usize) -> bool {
+        let size = self.canvas.ivars().content.size(page - 1);
+        size.width > 1.15 * size.height
+    }
+    fn layout(&self, l: Layout) {
+        self.arrange(l, None);
+    }
+    fn scroll_wheel(&self, event: &NSEvent) -> bool {
+        let state = self.canvas.ivars();
+        if state.layout.get().is_none_or(Layout::continuous) {
+            return false;
+        }
+        let phase = event.phase();
+        if phase.intersects(NSEventPhase::Began | NSEventPhase::MayBegin)
+            || (phase.is_empty() && event.momentumPhase().is_empty())
+        {
+            self.turned_in_gesture.set(false);
+        }
+        // Let AppKit finish any native scrolling that preceded the turn.
+        if phase.intersects(NSEventPhase::Ended | NSEventPhase::Cancelled) {
+            return false;
+        }
+        // A single trackpad swipe must not flip through several fitted pages.
+        if self.turned_in_gesture.get() {
+            return true;
+        }
+        let dy = event.scrollingDeltaY();
+        if dy.abs() <= event.scrollingDeltaX().abs() || !event.momentumPhase().is_empty() {
+            return false;
+        }
+        let forward = dy < 0.;
+        let visible = self.canvas.visibleRect();
+        let remaining = if forward {
+            self.canvas.bounds().size.height - visible.origin.y - visible.size.height
+        } else {
+            visible.origin.y
+        };
+        if remaining > 0.5 {
+            // Keep smooth scrolling native. Clamp discrete wheel movement so
+            // reaching the edge and turning a page are separate wheel ticks.
+            if event.hasPreciseScrollingDeltas() {
+                return false;
+            }
+            self.scroll_to(
+                visible.origin.x,
+                visible.origin.y - dy * self.scroll.verticalLineScroll(),
+            );
+            return true;
+        }
+        let Some(reader) = state.controller.borrow().as_ref().and_then(Weak::load) else {
+            return false;
+        };
+        let page = self.page();
+        reader.turn(forward);
+        self.turned_in_gesture.set(!phase.is_empty());
+        // Enter a tall previous page at its bottom. Split steps
+        // already position their own region during layout.
+        if !forward && self.page() != page && state.layout.get().is_some_and(|l| l.steps == 1) {
+            self.scroll_to(
+                self.canvas.visibleRect().origin.x,
+                self.canvas.bounds().size.height,
+            );
+        }
+        true
+    }
+
+    fn pan(&self, from: NSPoint, to: NSPoint) {
+        let a = self.canvas.convertPoint_fromView(from, None);
+        let b = self.canvas.convertPoint_fromView(to, None);
+        let p = self.canvas.visibleRect().origin;
+        self.scroll_to(p.x + a.x - b.x, p.y + a.y - b.y);
+    }
+    fn zoom_at(&self, point: NSPoint, ratio: f64) -> bool {
+        let Some(mut l) = self.canvas.ivars().layout.get() else {
+            return false;
+        };
+        l.page = self.page();
+        l.prefs.zoom = (f64::from(l.prefs.zoom) * ratio).round() as u16;
+        self.arrange(l, Some(point));
+        true
+    }
+    fn attach(&self, controller: &Retained<Reader>) {
+        self.canvas
+            .ivars()
+            .controller
+            .replace(Some(Weak::from_retained(controller)));
+        let clip = self.scroll.contentView();
+        clip.setPostsBoundsChangedNotifications(true);
+        // SAFETY: The canvas accepts bounds notifications from this clip view until detach.
+        unsafe {
+            NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                &self.canvas,
+                sel!(pagesScrolled:),
+                Some(NSViewBoundsDidChangeNotification),
+                Some(&clip),
+            );
+        }
+    }
+    fn detach(&self) {
+        self.canvas.ivars().controller.take();
+        // SAFETY: Remove the exact registration made in attach.
+        unsafe {
+            NSNotificationCenter::defaultCenter().removeObserver_name_object(
+                &self.canvas,
+                Some(NSViewBoundsDidChangeNotification),
+                Some(&self.scroll.contentView()),
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+pub(super) fn check_archive(mtm: MainThreadMarker) {
+    use crate::reader::layout::{Mode, Preferences};
+    use objc2_app_kit::{NSBezierPath, NSColor};
+    use std::{fs, process::Command};
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("part")).unwrap();
+    fs::create_dir(root.join("__MACOSX")).unwrap();
+    for (name, w, h) in [("part/10.tif", 24., 48.), ("part/2.TIFF", 64., 32.)] {
+        let img = NSImage::initWithSize(NSImage::alloc(), NSSize::new(w, h));
+        #[allow(deprecated)]
+        {
+            img.lockFocus();
+            NSColor::redColor().setFill();
+            NSBezierPath::fillRect(rect(0., 0., w, h));
+            img.unlockFocus();
+        }
+        fs::write(root.join(name), img.TIFFRepresentation().unwrap().to_vec()).unwrap();
+    }
+    for name in ["part/._1.jpg", "__MACOSX/0.jpg", "ComicInfo.xml", "bad.jpg"] {
+        fs::write(root.join(name), b"metadata").unwrap();
+    }
+    let zip = |name: &str, files: &[&str]| {
+        assert!(
+            Command::new("/usr/bin/zip")
+                .current_dir(root)
+                .args(["-q", name])
+                .args(files)
+                .status()
+                .unwrap()
+                .success()
+        );
+        root.join(name)
+    };
+    let path = zip(
+        "order.cbz",
+        &[
+            "part/10.tif",
+            "part/._1.jpg",
+            "__MACOSX/0.jpg",
+            "ComicInfo.xml",
+            "part/2.TIFF",
+        ],
+    );
+    assert_eq!(count(&path, "cbz"), Ok(2));
+    assert!(count(&path, "cb7").is_err());
+    assert!(count(&zip("empty.cbz", &["ComicInfo.xml"]), "cbz").is_err());
+    assert!(count(&zip("broken.cbz", &["bad.jpg"]), "cbz").is_err());
+    let first = cover(&path, "cbz").unwrap().size();
+    assert!(first.width > first.height);
+    let comic = Paged::open(mtm, &path, "cbz", rect(0., 0., 400., 300.)).unwrap();
+    assert!(comic.wide(1) && !comic.wide(2));
+    let mut l = Layout {
+        prefs: Preferences {
+            mode: Mode::Single,
+            wide: Wide::Rotate,
+            ..Default::default()
+        },
+        rtl: false,
+        page: 1,
+        pair: false,
+        step: 0,
+        steps: 1,
+        rotate: true,
+    };
+    comic.layout(l);
+    let state = comic.canvas.ivars();
+    let rotated = state.sheets.borrow()[0].frame.size;
+    assert!(rotated.height > rotated.width);
+    l.prefs.wide = Wide::Split;
+    l.rotate = false;
+    l.steps = 2;
+    comic.layout(l);
+    let left = comic.canvas.visibleRect().origin.x;
+    l.step = 1;
+    comic.layout(l);
+    assert!(comic.canvas.visibleRect().origin.x > left);
+    l.prefs.mode = Mode::Continuous;
+    l.prefs.spacing = false;
+    l.prefs.wide = Wide::Keep;
+    l.steps = 1;
+    l.step = 0;
+    comic.layout(l);
+    let frames = state.sheets.borrow();
+    assert_eq!(
+        frames[0].frame.origin.y + frames[0].frame.size.height,
+        frames[1].frame.origin.y
+    );
+    drop(frames);
+    l.prefs.mode = Mode::Horizontal;
+    for rtl in [false, true] {
+        for spacing in [false, true] {
+            l.rtl = rtl;
+            l.prefs.spacing = spacing;
+            comic.layout(l);
+            let frames = state.sheets.borrow();
+            assert_eq!(frames[0].index, usize::from(rtl));
+            assert_eq!(
+                frames[1].frame.origin.x - frames[0].frame.origin.x - frames[0].frame.size.width,
+                l.gap()
+            );
+        }
+    }
+}

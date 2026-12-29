@@ -1,10 +1,11 @@
 //! Only rendered first pages survive a Library view replacement.
-use super::{Entry, LIMIT};
+use super::Entry;
 use objc2::{AnyThread, rc::Retained};
 use objc2_app_kit::NSImage;
 use objc2_foundation::NSURL;
 use std::{collections::VecDeque, fs, os::unix::fs::MetadataExt, path::PathBuf};
 
+const MEMORY_LIMIT: usize = 36;
 const DISK_LIMIT: usize = 128;
 
 pub(crate) struct Covers {
@@ -53,7 +54,7 @@ impl Covers {
 
     fn remember(&mut self, key: String, image: Retained<NSImage>) {
         self.images.push_front((key, image));
-        self.images.truncate(LIMIT * 3);
+        self.images.truncate(MEMORY_LIMIT);
     }
 
     // Index disk entries only on the first mutation, never on warm startup.
@@ -141,8 +142,8 @@ pub(super) fn check_cache(mut entry: Entry, image: Retained<NSImage>) {
     entry.id += DISK_LIMIT as i64 + 1;
     full.insert(entry.id, Covers::key(&entry).unwrap(), image.clone());
     assert_eq!(fs::read_dir(&dir).unwrap().count(), DISK_LIMIT);
-    for n in 0..LIMIT * 3 {
+    for n in 0..MEMORY_LIMIT {
         full.remember(n.to_string(), image.clone());
     }
-    assert_eq!(full.images.len(), LIMIT * 3);
+    assert_eq!(full.images.len(), MEMORY_LIMIT);
 }

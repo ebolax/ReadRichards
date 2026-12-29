@@ -1,9 +1,9 @@
 [package]
 name = "readrichards"
-version = "0.3.1"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.101"
-description = "A native PDF reader for Apple Silicon Macs"
+description = "A native PDF, Word, text and comic book reader for Apple Silicon Macs"
 authors = ["ebolax"]
 repository = "https://github.com/ebolax/ReadRichards"
 license = "MIT"
@@ -24,7 +24,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "std", "NSLocale", "NSProcessInfo", "NSArray", "NSGeometry", "NSRunLoop", "NSDate", "NSNotification", "NSObject", "NSString", "NSURL",
 ] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
-    "std", "NSAppearance", "NSBezierPath", "NSTrackingArea", "NSBox", "NSParagraphStyle", "NSWorkspace", "NSCursor", "NSEvent", "NSScrollView", "NSClipView", "NSSlider", "NSPopUpButton", "NSSegmentedControl", "NSAlert", "NSApplication", "NSButton", "NSButtonCell", "NSCell", "NSColor", "NSControl",
+    "std", "NSAttributedString", "NSTextStorage", "NSLayoutManager", "NSTextContainer", "NSTextView", "NSImageRep", "NSAffineTransform", "NSAppearance", "NSBezierPath", "NSTrackingArea", "NSBox", "NSParagraphStyle", "NSWorkspace", "NSCursor", "NSEvent", "NSScrollView", "NSClipView", "NSSlider", "NSPopUpButton", "NSSegmentedControl", "NSAlert", "NSApplication", "NSButton", "NSButtonCell", "NSCell", "NSColor", "NSControl",
     "NSFont", "NSFontDescriptor", "objc2-core-text", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageView", "NSMenu", "NSMenuItem",
     "NSSearchField", "NSOpenPanel", "NSPanel", "NSResponder", "NSRunningApplication", "NSSavePanel",
     "NSText", "NSTextField", "NSView", "NSWindow", "NSScreen", "objc2-core-foundation", "objc2-uniform-type-identifiers",

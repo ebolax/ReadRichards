@@ -13,11 +13,16 @@ use objc2_foundation::{NSPoint, NSString};
 
 pub const WIDTH: f64 = 300.;
 const HEIGHT: f64 = 602.;
-const MODES: [Mode; 4] = [Mode::Single, Mode::Spreads, Mode::Focus, Mode::Continuous];
+const MODES: [Mode; 4] = [
+    Mode::Single,
+    Mode::Spreads,
+    Mode::Horizontal,
+    Mode::Continuous,
+];
 const TITLES: [&str; MODES.len()] = [
     "reader.single",
     "reader.spreads",
-    "reader.focus",
+    "reader.horizontal",
     "reader.continuous",
 ];
 const DIRECTIONS: [Direction; 3] = [Direction::Auto, Direction::Ltr, Direction::Rtl];
@@ -420,6 +425,12 @@ impl Sidebar {
             assert!(s.activity.borrow().is_some());
             self.awake.performClick(None);
             assert!(s.activity.borrow().is_none());
+            self.modes[2].performClick(None);
+            assert_eq!(s.prefs.get().mode, Mode::Horizontal);
+            assert_eq!(
+                self.mode.titleOfSelectedItem().unwrap(),
+                ns("reader.horizontal")
+            );
             self.modes[3].performClick(None);
         }
         assert_eq!(

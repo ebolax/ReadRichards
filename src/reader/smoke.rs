@@ -1,8 +1,26 @@
 use super::*;
 use objc2::sel;
+use objc2_app_kit::NSEvent;
+use objc2_core_graphics::{CGEvent, CGEventFlags, CGScrollEventUnit};
+use objc2_foundation::NSPoint;
 use objc2_foundation::NSStringCompareOptions;
 use objc2_foundation::{NSDate, NSRunLoop};
 use objc2_pdf_kit::PDFView;
+
+// Construct local fixture events only. Never post them to the system.
+fn local_event(raw: &CGEvent, flags: CGEventFlags, at: NSPoint) -> Retained<NSEvent> {
+    CGEvent::set_flags(Some(raw), flags);
+    CGEvent::set_location(Some(raw), NSPoint::ZERO);
+    let origin = NSEvent::eventWithCGEvent(raw).unwrap().locationInWindow();
+    CGEvent::set_location(Some(raw), NSPoint::new(at.x - origin.x, origin.y - at.y));
+    NSEvent::eventWithCGEvent(raw).unwrap()
+}
+
+fn wheel_at(at: NSPoint, delta: i32, flags: CGEventFlags) -> Retained<NSEvent> {
+    let raw =
+        CGEvent::new_scroll_wheel_event2(None, CGScrollEventUnit::Line, 1, delta, 0, 0).unwrap();
+    local_event(&raw, flags, at)
+}
 use std::time::{Duration, Instant};
 
 #[track_caller]
@@ -239,39 +257,107 @@ impl Reader {
         assert_eq!(c.slider.doubleValue(), 3.);
         press(124, "\u{f703}");
         assert_eq!(self.layout(self.page()).page, 2);
-        self.configure(Preferences {
-            mode: Mode::Focus,
-            ..Default::default()
-        });
-        self.go(1);
-        let origin = || unsafe {
-            view.convertRect_fromPage(
-                cover.boundsForBox(objc2_pdf_kit::PDFDisplayBox::CropBox),
-                &cover,
-            )
-            .origin
-        };
-        let first = origin();
-        for step in 1..=3 {
+        let original_pages = [cover.clone(), unsafe { document.pageAtIndex(1).unwrap() }];
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            self.configure(Preferences {
+                mode: Mode::Horizontal,
+                direction,
+                spacing: false,
+                ..Default::default()
+            });
+            self.go(1);
+            assert_eq!(
+                unsafe { view.displayDirection() },
+                objc2_pdf_kit::PDFDisplayDirection::Horizontal
+            );
+            let frame = |i: usize| unsafe {
+                let sheet = &original_pages[i];
+                view.convertRect_fromPage(
+                    sheet.boundsForBox(objc2_pdf_kit::PDFDisplayBox::CropBox),
+                    sheet,
+                )
+            };
+            let first = frame(0);
+            let second = frame(1);
+            assert_eq!(self.page(), 1, "{direction:?} {first:?} {second:?}");
+            assert!((first.origin.y - second.origin.y).abs() < 1.);
+            assert_eq!(
+                first.origin.x < second.origin.x,
+                direction == Direction::Ltr,
+                "{first:?} {second:?}"
+            );
+            assert!(((first.origin.x - second.origin.x).abs() - first.size.width).abs() < 1.);
+            let at = view.convertPoint_toView(NSPoint::new(100., 100.), None);
+            window.sendEvent(&wheel_at(at, -1, CGEventFlags::empty()));
+            assert_eq!(
+                frame(0).origin.x < first.origin.x,
+                direction == Direction::Ltr,
+                "{first:?} {:?}",
+                frame(0)
+            );
+            assert!((frame(0).origin.x - first.origin.x).abs() > 1.);
+            for _ in 0..25 {
+                window.sendEvent(&wheel_at(at, -1, CGEventFlags::empty()));
+            }
+            assert_eq!(
+                self.page(),
+                3,
+                "end {direction:?} {:?} {:?}",
+                frame(0),
+                frame(1)
+            );
+            s.storage.get().unwrap().check_saved(3);
+            for _ in 0..25 {
+                window.sendEvent(&wheel_at(at, 1, CGEventFlags::empty()));
+            }
+            assert_eq!(
+                self.page(),
+                1,
+                "start {direction:?} {:?} {:?}",
+                frame(0),
+                frame(1)
+            );
+            self.go(1);
             press(125, "\u{f701}");
-            assert_eq!((self.page(), s.step.get()), (1, step));
-            if step == 1 {
-                assert!(origin().x < first.x);
-            }
-            if step == 2 {
-                assert_ne!(origin().y, first.y);
-            }
+            assert_eq!(
+                self.page(),
+                2,
+                "{direction:?} {:?} {:?}",
+                frame(0),
+                frame(1)
+            );
+            send(sel!(nextPage:));
+            assert_eq!(self.page(), 3);
+            send(sel!(previousPage:));
+            assert_eq!(self.page(), 2);
         }
-        send(sel!(nextPage:));
-        assert_eq!((self.page(), s.step.get()), (2, 0));
-        send(sel!(previousPage:));
-        assert_eq!((self.page(), s.step.get()), (1, 3));
+        c.search.setStringValue(ns_string!("Alpha"));
+        send(sel!(submitSearch:));
+        wait_for(|| !s.document.searching());
+        assert_eq!(self.page(), 1);
+        s.storage.get().unwrap().check_saved(1);
+        assert_eq!(
+            unsafe {
+                view.currentSelection()
+                    .unwrap()
+                    .string()
+                    .unwrap()
+                    .to_string()
+            },
+            "Alpha"
+        );
+        send(sel!(clearSearch:));
         self.configure(Preferences {
             mode: Mode::Continuous,
             spacing: false,
             numbers: false,
             ..Default::default()
         });
+        assert_eq!(
+            unsafe { view.displayDirection() },
+            objc2_pdf_kit::PDFDisplayDirection::Vertical
+        );
+        assert_eq!(unsafe { document.pageAtIndex(0).unwrap() }, cover);
         assert!(c.badge.isHidden());
         assert!(!unsafe { view.displaysPageBreaks() });
         assert_eq!(
@@ -379,7 +465,8 @@ struct Pages {
 
 impl DocumentReader for Pages {
     fn layout(&self, l: layout::Layout) {
-        self.go(l.page);
+        assert!((1..=2).contains(&l.page));
+        self.page.set(l.page);
     }
     fn view(&self) -> &NSView {
         &self.view
@@ -390,14 +477,11 @@ impl DocumentReader for Pages {
     fn page(&self) -> usize {
         self.page.get()
     }
-    fn go(&self, page: usize) {
-        assert!((1..=2).contains(&page));
-        self.page.set(page);
-    }
 }
 
 impl Reader {
     pub(crate) fn check_image_pages(window: &NSWindow, url: &NSURL) {
+        paged::check_archive(window.mtm());
         let pages = Pages {
             view: NSView::initWithFrame(
                 NSView::alloc(window.mtm()),
@@ -424,11 +508,8 @@ impl Reader {
 
 impl Reader {
     fn check_mouse(&self, view: &PDFView) {
-        use objc2_app_kit::{NSEvent, NSEventModifierFlags as Flags, NSEventType as Event};
-        use objc2_core_graphics::{
-            CGEvent, CGEventFlags, CGEventType, CGMouseButton, CGScrollEventUnit,
-        };
-        use objc2_foundation::NSPoint;
+        use objc2_app_kit::{NSEventModifierFlags as Flags, NSEventType as Event};
+        use objc2_core_graphics::{CGEventType, CGMouseButton};
         let s = self.ivars();
         let window = view.window().unwrap();
         let original = s.prefs.get();
@@ -446,23 +527,10 @@ impl Reader {
             NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
                 kind,location,flags,0.,window.windowNumber(),None,1,1,1.).unwrap()
         };
-        // Construct local fixture events only. Never post them to the system.
-        let event = |raw: &CGEvent, flags| {
-            CGEvent::set_flags(Some(raw), flags);
-            CGEvent::set_location(Some(raw), NSPoint::new(0., 0.));
-            let origin = NSEvent::eventWithCGEvent(raw).unwrap().locationInWindow();
-            CGEvent::set_location(Some(raw), NSPoint::new(at.x - origin.x, origin.y - at.y));
-            NSEvent::eventWithCGEvent(raw).unwrap()
-        };
-        let wheel = |delta, flags| {
-            let raw =
-                CGEvent::new_scroll_wheel_event2(None, CGScrollEventUnit::Line, 1, delta, 0, 0)
-                    .unwrap();
-            event(&raw, flags)
-        };
+        let wheel = |delta, flags| wheel_at(at, delta, flags);
         let middle = |kind| {
             let raw = CGEvent::new_mouse_event(None, kind, at, CGMouseButton::Center).unwrap();
-            event(&raw, CGEventFlags::MaskCommand)
+            local_event(&raw, CGEventFlags::MaskCommand, at)
         };
         assert!(!self.handle_mouse(&left(Event::LeftMouseDown, at, Flags::empty())));
         assert!(!self.handle_mouse(&left(
@@ -515,7 +583,12 @@ impl Reader {
             }
             assert_eq!(s.prefs.get().zoom, limit);
         }
-        for mode in [Mode::Single, Mode::Continuous, Mode::Spreads, Mode::Focus] {
+        for mode in [
+            Mode::Single,
+            Mode::Continuous,
+            Mode::Spreads,
+            Mode::Horizontal,
+        ] {
             self.configure(Preferences {
                 mode,
                 zoom: 175,
@@ -527,9 +600,7 @@ impl Reader {
             let prefs = s.prefs.get();
             assert_eq!(prefs.mode, mode);
             assert_eq!(prefs.fit, layout::Fit::Page);
-            if mode != Mode::Focus {
-                assert_eq!(prefs.zoom, 100);
-            }
+            assert_eq!(prefs.zoom, 100);
             assert_eq!(
                 s.storage.get().unwrap().reader_preferences().unwrap(),
                 prefs
@@ -601,5 +672,205 @@ impl Reader {
                 }
             }
         }
+    }
+}
+
+impl Reader {
+    pub(crate) fn check_comic(&self) {
+        let s = self.ivars();
+        assert_eq!(s.document.page_count(), 4);
+        assert!(!self.capabilities().selection && !self.capabilities().search);
+        assert!(!s.controls.search.isEnabled());
+        let scroll = s
+            .document
+            .view()
+            .downcast_ref::<objc2_app_kit::NSScrollView>()
+            .unwrap();
+        let window = scroll.window().unwrap();
+        self.configure(Preferences {
+            mode: Mode::Single,
+            ..Preferences::default()
+        });
+        self.go(1);
+        scroll.display();
+        crate::smoke::press_key(
+            &objc2_app_kit::NSApplication::sharedApplication(self.mtm()),
+            &window,
+            objc2_foundation::ns_string!("\u{f703}"),
+            objc2_app_kit::NSEventModifierFlags::empty(),
+            124,
+        );
+        self.check_reset(2);
+        let at = scroll.convertPoint_toView(NSPoint::new(100., 100.), None);
+        let wheel = |delta| wheel_at(at, delta, CGEventFlags::empty());
+        let up = wheel(1);
+        let down = wheel(-1);
+        assert!(!self.handle_mouse(&wheel_at(at, -1, CGEventFlags::MaskShift)));
+        assert!(!self.handle_mouse(&wheel_at(NSPoint::new(40., 10.), -1, CGEventFlags::empty())));
+        window.sendEvent(&up);
+        self.check_reset(1);
+        window.sendEvent(&up);
+        self.check_reset(1);
+        window.sendEvent(&down);
+        self.check_reset(2);
+        self.go(4);
+        window.sendEvent(&down);
+        self.check_reset(4);
+
+        self.configure(Preferences {
+            mode: Mode::Single,
+            zoom: 300,
+            ..Default::default()
+        });
+        self.go(1);
+        let canvas = scroll.documentView().unwrap();
+        let bottom = || canvas.bounds().size.height - canvas.visibleRect().size.height;
+        assert!(bottom() > 1.);
+        window.sendEvent(&down);
+        assert!(canvas.visibleRect().origin.y < bottom());
+        assert!(canvas.visibleRect().origin.y > 0.);
+        self.check_reset(1);
+        canvas.scrollPoint(NSPoint::new(0., bottom() - 1.));
+        window.sendEvent(&down);
+        self.check_reset(1);
+        assert!((canvas.visibleRect().origin.y - bottom()).abs() < 1.);
+        window.sendEvent(&down);
+        self.check_reset(2);
+        assert!(canvas.visibleRect().origin.y.abs() < 1.);
+        window.sendEvent(&up);
+        self.check_reset(1);
+        assert!((canvas.visibleRect().origin.y - bottom()).abs() < 1.);
+        window.sendEvent(&up);
+        assert!(canvas.visibleRect().origin.y < bottom());
+        self.check_reset(1);
+        self.go(2);
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            self.configure(Preferences {
+                mode: Mode::Horizontal,
+                direction,
+                spacing: false,
+                ..Default::default()
+            });
+            self.go(1);
+            let x = || canvas.visibleRect().origin.x;
+            let initial = x();
+            assert!(canvas.bounds().size.width > canvas.visibleRect().size.width);
+            assert!(bottom().abs() < 1.);
+            window.sendEvent(&down);
+            assert_eq!(x() > initial, direction == Direction::Ltr);
+            assert!((x() - initial).abs() > 1.);
+            for _ in 0..100 {
+                window.sendEvent(&down);
+            }
+            self.check_reset(4);
+            for _ in 0..100 {
+                window.sendEvent(&up);
+            }
+            self.check_reset(1);
+            self.turn(true);
+            self.check_reset(2);
+        }
+        self.configure(Preferences {
+            mode: Mode::Spreads,
+            direction: Direction::Rtl,
+            ..Preferences::default()
+        });
+        window.sendEvent(&down);
+        assert_eq!(self.page(), if self.layout(2).pair { 4 } else { 3 });
+        self.configure(Preferences {
+            spacing: false,
+            ..Preferences::default()
+        });
+        self.go(1);
+        assert!(!self.handle_mouse(&up));
+        let clip = scroll.contentView();
+        let mut bounds = clip.bounds();
+        bounds.origin.y = scroll.documentView().unwrap().frame().size.height;
+        clip.scrollToPoint(clip.constrainBoundsRect(bounds).origin);
+        assert_eq!(self.page(), 4);
+        self.go(3);
+        assert!(
+            s.document
+                .zoom_at(objc2_foundation::NSPoint::new(150., 150.), 1.15)
+        );
+        self.configure(Preferences {
+            mode: Mode::Horizontal,
+            direction: Direction::Rtl,
+            ..Default::default()
+        });
+        self.save_preferences();
+        self.check_horizontal_resume();
+    }
+    pub(crate) fn check_horizontal_resume(&self) {
+        assert_eq!(self.ivars().prefs.get().mode, Mode::Horizontal);
+        assert!(self.rtl());
+        self.check_reset(3);
+    }
+}
+
+impl Reader {
+    pub(crate) fn check_literal_text(&self, expected: &str) {
+        let doc = &self.ivars().document;
+        assert!(doc.select_page_text());
+        assert_eq!(doc.selected_text().as_deref(), Some(expected));
+    }
+
+    pub(crate) fn check_text_documents(&self, count: usize) {
+        let s = self.ivars();
+        let doc = &s.document;
+        assert!(doc.capabilities().selection && doc.capabilities().search);
+        assert!(s.controls.search.isEnabled());
+        assert_eq!(doc.page_count(), count);
+        self.configure(Preferences {
+            mode: Mode::Single,
+            ..Default::default()
+        });
+        self.go(1);
+        doc.view().display();
+        assert!(doc.select_page_text());
+        assert!(doc.selected_text().unwrap().contains("Lorem ipsum"));
+        let window = doc.view().window().unwrap();
+        crate::smoke::press_key(
+            &objc2_app_kit::NSApplication::sharedApplication(self.mtm()),
+            &window,
+            objc2_foundation::ns_string!("\u{f703}"),
+            objc2_app_kit::NSEventModifierFlags::empty(),
+            124,
+        );
+        self.check_reset(2);
+        self.go(1);
+        let query = |text: &str| {
+            s.controls.search.setStringValue(&NSString::from_str(text));
+            self.find(false);
+        };
+        query("LOREM");
+        assert!(doc.match_count() > 1);
+        assert_eq!(doc.selected_text().unwrap().to_lowercase(), "lorem");
+        query("id sapien");
+        assert_eq!(doc.selected_text().unwrap().to_lowercase(), "id sapien");
+        assert!(self.page() > 1);
+        query("");
+        assert!(doc.selected_text().is_none());
+        for mode in [
+            Mode::Continuous,
+            Mode::Horizontal,
+            Mode::Spreads,
+            Mode::Single,
+        ] {
+            self.configure(Preferences {
+                mode,
+                zoom: 125,
+                ..Default::default()
+            });
+            self.go(1);
+            self.turn(true);
+            self.check_reset(2);
+            doc.view().display();
+            assert!(doc.select_page_text());
+            assert!(!doc.selected_text().unwrap().is_empty());
+        }
+        self.configure(Preferences::default());
+        self.go(2);
+        self.save_preferences();
     }
 }

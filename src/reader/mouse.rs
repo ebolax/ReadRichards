@@ -1,5 +1,5 @@
-//! Command-modified gestures inside the document viewport.
-use super::Reader;
+//! Wheel navigation and Command-modified gestures inside the document viewport.
+use super::{Mode, Reader};
 use objc2::{DefinedClass, sel};
 use objc2_app_kit::{NSCursor, NSEvent, NSEventModifierFlags as Flags, NSEventType as Event};
 use objc2_foundation::{NSObject, NSObjectNSDelayedPerforming, NSPoint};
@@ -37,13 +37,38 @@ impl Reader {
             Event::ScrollWheel => {}
             _ => return false,
         }
-        if !event.modifierFlags().contains(Flags::Command) {
-            return false;
-        }
         let view = s.document.view();
         let point = view.convertPoint_fromView(location, None);
         if !view.mouse_inRect(point, view.bounds()) {
             return false;
+        }
+
+        if !event.modifierFlags().contains(Flags::Command) {
+            if event.r#type() != Event::ScrollWheel
+                || event
+                    .modifierFlags()
+                    .intersects(Flags::Shift | Flags::Control | Flags::Option)
+            {
+                return false;
+            }
+            if s.prefs.get().mode == Mode::Horizontal {
+                let dy = event.scrollingDeltaY();
+                if dy.abs() <= event.scrollingDeltaX().abs() {
+                    return false;
+                }
+                // Keep horizontal trackpad swipes native. Map the wheel to
+                // window coordinates so zoom does not change the scroll speed.
+                let distance = if event.hasPreciseScrollingDeltas() {
+                    dy
+                } else {
+                    dy * 48.
+                };
+                let dx = if self.rtl() { -distance } else { distance };
+                s.document
+                    .pan(location, NSPoint::new(location.x + dx, location.y));
+                return true;
+            }
+            return s.document.scroll_wheel(event);
         }
 
         match event.r#type() {

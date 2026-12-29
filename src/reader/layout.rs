@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 pub enum Mode {
     Single,
     Spreads,
-    Focus,
+    #[serde(alias = "Focus")]
+    Horizontal,
     #[default]
     Continuous,
 }
@@ -76,7 +77,10 @@ pub struct Layout {
 }
 impl Layout {
     pub fn continuous(self) -> bool {
-        self.prefs.mode == Mode::Continuous
+        matches!(self.prefs.mode, Mode::Continuous | Mode::Horizontal)
+    }
+    pub fn horizontal(self) -> bool {
+        self.prefs.mode == Mode::Horizontal
     }
     pub fn gap(self) -> f64 {
         if self.prefs.spacing {
@@ -86,12 +90,8 @@ impl Layout {
         }
     }
     fn magnification(self) -> f64 {
-        let focus = match self.steps {
-            4 => 1.95,
-            2 => 2.,
-            _ => 1.,
-        };
-        focus * if self.prefs.trim { 1.035 } else { 1. }
+        let split = if self.steps == 2 { 2. } else { 1. };
+        split * if self.prefs.trim { 1.035 } else { 1. }
     }
     pub fn page_fit(self) -> Preferences {
         Preferences {
@@ -106,7 +106,7 @@ impl Layout {
         let base = match self.prefs.fit {
             Fit::Width => width,
             Fit::Height => height,
-            Fit::Smart if self.steps == 4 => width.max(height),
+            Fit::Smart if self.horizontal() && self.steps == 1 => height,
             Fit::Smart if self.steps == 2 || self.continuous() => width,
             Fit::Smart | Fit::Page => width.min(height),
         };
@@ -116,10 +116,6 @@ impl Layout {
     pub fn center(self) -> (f64, f64) {
         let left = (self.step.is_multiple_of(2)) != self.rtl;
         match self.steps {
-            4 => (
-                if left { 0.28 } else { 0.72 },
-                if self.step < 2 { 0.27 } else { 0.73 },
-            ),
             2 => (if left { 0.25 } else { 0.75 }, 0.5),
             _ => (0.5, 0.5),
         }
