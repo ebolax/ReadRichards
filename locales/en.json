@@ -57,7 +57,7 @@
   "library.add": "Add to Library",
   "library.openHint": "Open a document without adding it to the library (⌘O)",
   "library.addHint": "Add one or more documents without opening them (⇧⌘O)",
-  "library.picker": "Select one or more PDF, CBZ, CBR, CB7, DOC, DOCX, RTF or TXT files to add without opening them.",
+  "library.picker": "Select one or more PDF, CBZ, CBR, CB7, DOC, DOCX, ODT, RTF or TXT files to add without opening them.",
   "library.duplicate": "Already in Library",
   "library.duplicateHint": "The selected documents are already in your library. Check Hidden if you cannot see them.",
   "library.added": "Added {added} · Could not add {failed}",
@@ -162,10 +162,11 @@
   "error.tracking": "Already tracking this document",
   "error.preferences": "Invalid reader preferences",
   "error.archive": "Could not read the comic archive or one of its images.",
-  "error.format": "Choose a PDF, CBZ, CBR, CB7, DOC, DOCX, RTF or TXT file.",
+  "error.format": "Choose a PDF, CBZ, CBR, CB7, DOC, DOCX, ODT, RTF or TXT file.",
   "error.scratch": "Could not store temporary pages. Check available disk space.",
   "error.limit": "The comic exceeds the supported page count or image size.",
   "error.word": "Could not read this Word document. Check that it is a valid, unencrypted DOC or DOCX file.",
+  "error.odt": "Could not read this OpenDocument text file. Check that it is a valid, unencrypted ODT file.",
   "error.rtf": "Could not read this RTF document. Check that it is a valid rich text file.",
   "error.txt": "Could not read this text file. Use UTF-8 or UTF-16 with a byte order mark."
 }

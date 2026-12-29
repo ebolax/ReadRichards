@@ -57,7 +57,7 @@
   "library.add": "Añadir",
   "library.openHint": "Abrir un documento sin añadirlo a la biblioteca (⌘O)",
   "library.addHint": "Añadir documentos sin abrirlos (⇧⌘O)",
-  "library.picker": "Selecciona archivos PDF, CBZ, CBR, CB7, DOC, DOCX, RTF o TXT para añadirlos sin abrirlos.",
+  "library.picker": "Selecciona archivos PDF, CBZ, CBR, CB7, DOC, DOCX, ODT, RTF o TXT para añadirlos sin abrirlos.",
   "library.duplicate": "Ya están en la biblioteca",
   "library.duplicateHint": "Los documentos seleccionados ya están en la biblioteca. Si no los ves, consulta «Ocultos».",
   "library.added": "Añadidos: {added} · Fallidos: {failed}",
@@ -162,10 +162,11 @@
   "error.tracking": "Ya se registra el progreso de este documento",
   "error.preferences": "Ajustes de lectura no válidos",
   "error.archive": "No se ha podido leer el archivo de cómic o una de sus imágenes.",
-  "error.format": "Selecciona un archivo PDF, CBZ, CBR, CB7, DOC, DOCX, RTF o TXT.",
+  "error.format": "Selecciona un archivo PDF, CBZ, CBR, CB7, DOC, DOCX, ODT, RTF o TXT.",
   "error.scratch": "No se han podido guardar las páginas temporales. Comprueba el espacio disponible.",
   "error.limit": "El cómic supera el número de páginas o el tamaño de imagen admitido.",
   "error.word": "No se ha podido leer el documento de Word. Comprueba que sea un archivo DOC o DOCX válido y sin cifrar.",
+  "error.odt": "No se ha podido leer el documento de texto OpenDocument. Comprueba que sea un archivo ODT válido y sin cifrar.",
   "error.rtf": "No se ha podido leer el documento RTF. Comprueba que sea un archivo de texto enriquecido válido.",
   "error.txt": "No se ha podido leer el archivo de texto. Usa UTF-8 o UTF-16 con marca de orden de bytes (BOM)."
 }

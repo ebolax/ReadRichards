@@ -81,6 +81,7 @@ cat > "$contents/Info.plist" <<PLIST
       <key>LSHandlerRank</key><string>Alternate</string>
       <key>LSItemContentTypes</key>
       <array>
+        <string>org.oasis-open.opendocument.text</string>
         <string>public.rtf</string>
         <string>public.plain-text</string>
       </array>

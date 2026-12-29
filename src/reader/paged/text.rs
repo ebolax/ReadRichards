@@ -1,4 +1,4 @@
-//! Import Word, RTF and plain text into the same read-only TextKit layout.
+//! Import Word, OpenDocument Text, RTF and plain text into the same read-only TextKit layout.
 //! No page is sent to PDFKit, Vision or a text recognition service.
 use crate::i18n::t;
 use objc2::{AnyThread, MainThreadOnly, rc::Retained, runtime::AnyObject};
@@ -7,8 +7,8 @@ use objc2_app_kit::{
     NSAppearanceNameAqua, NSAttributedStringDocumentFormats, NSBackgroundColorAttributeName,
     NSBezierPath, NSColor, NSDocFormatTextDocumentType, NSDocumentTypeDocumentOption, NSFont,
     NSFontAttributeName, NSFontWeightRegular, NSImage, NSLayoutManager,
-    NSOfficeOpenXMLTextDocumentType, NSRTFTextDocumentType, NSTextContainer, NSTextStorage,
-    NSTextView, NSView,
+    NSOfficeOpenXMLTextDocumentType, NSOpenDocumentTextDocumentType, NSRTFTextDocumentType,
+    NSTextContainer, NSTextStorage, NSTextView, NSView,
 };
 use objc2_foundation::{
     MainThreadMarker, NSAffineTransform, NSAttributedString, NSData, NSDictionary, NSPoint,
@@ -79,6 +79,7 @@ impl TextDocument {
     pub fn open(path: &Path, format: &str) -> Result<Self, &'static str> {
         let invalid = t(match format {
             "txt" => "error.txt",
+            "odt" => "error.odt",
             "rtf" => "error.rtf",
             _ => "error.word",
         });
@@ -113,6 +114,7 @@ impl TextDocument {
                     NSDocFormatTextDocumentType
                 }
                 "docx" if bytes.starts_with(b"PK\x03\x04") => NSOfficeOpenXMLTextDocumentType,
+                "odt" if bytes.starts_with(b"PK\x03\x04") => NSOpenDocumentTextDocumentType,
                 "txt" => return plain_text(bytes),
                 _ => return None,
             };

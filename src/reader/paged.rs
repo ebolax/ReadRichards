@@ -27,7 +27,7 @@ use std::{
 use text::TextDocument;
 
 fn is_text(format: &str) -> bool {
-    matches!(format, "doc" | "docx" | "rtf" | "txt")
+    matches!(format, "doc" | "docx" | "odt" | "rtf" | "txt")
 }
 
 pub(super) fn count(path: &Path, format: &str) -> Result<usize, &'static str> {

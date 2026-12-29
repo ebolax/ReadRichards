@@ -57,7 +57,7 @@
   "library.add": "Hinzufügen",
   "library.openHint": "Dokument öffnen, ohne es zur Bibliothek hinzuzufügen (⌘O)",
   "library.addHint": "Dokumente hinzufügen, ohne sie zu öffnen (⇧⌘O)",
-  "library.picker": "Wähle PDF-, CBZ-, CBR-, CB7-, DOC-, DOCX-, RTF- oder TXT-Dateien aus, um sie hinzuzufügen, ohne sie zu öffnen.",
+  "library.picker": "Wähle PDF-, CBZ-, CBR-, CB7-, DOC-, DOCX-, ODT-, RTF- oder TXT-Dateien aus, um sie hinzuzufügen, ohne sie zu öffnen.",
   "library.duplicate": "Bereits in der Bibliothek",
   "library.duplicateHint": "Die ausgewählten Dokumente sind bereits in deiner Bibliothek. Sieh unter „Ausgeblendet“ nach, falls du sie nicht findest.",
   "library.added": "Hinzugefügt: {added} · Fehlgeschlagen: {failed}",
@@ -162,10 +162,11 @@
   "error.tracking": "Der Lesefortschritt für dieses Dokument wird bereits gespeichert",
   "error.preferences": "Ungültige Leseeinstellungen",
   "error.archive": "Das Comic-Archiv oder eines der Bilder konnte nicht gelesen werden.",
-  "error.format": "Wähle eine PDF-, CBZ-, CBR-, CB7-, DOC-, DOCX-, RTF- oder TXT-Datei aus.",
+  "error.format": "Wähle eine PDF-, CBZ-, CBR-, CB7-, DOC-, DOCX-, ODT-, RTF- oder TXT-Datei aus.",
   "error.scratch": "Temporäre Seiten konnten nicht gespeichert werden. Prüfe den freien Speicherplatz.",
   "error.limit": "Der Comic überschreitet die unterstützte Seitenzahl oder Bildgröße.",
   "error.word": "Das Word-Dokument konnte nicht gelesen werden. Prüfe, ob die DOC- oder DOCX-Datei gültig und unverschlüsselt ist.",
+  "error.odt": "Das OpenDocument-Textdokument konnte nicht gelesen werden. Prüfe, ob die ODT-Datei gültig und unverschlüsselt ist.",
   "error.rtf": "Das RTF-Dokument konnte nicht gelesen werden. Prüfe, ob es eine gültige RTF-Datei ist.",
   "error.txt": "Die Textdatei konnte nicht gelesen werden. Verwende UTF-8 oder UTF-16 mit Byte-Reihenfolgemarkierung (BOM)."
 }

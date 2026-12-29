@@ -323,7 +323,7 @@ pub(super) fn run(app: &NSApplication, delegate: &Delegate) {
     check_comics(app, delegate, window, dir.path());
     check_text_documents(app, delegate, window, dir.path());
     println!(
-        "AppKit smoke test passed: DOC, DOCX, RTF, TXT, CBZ, CBR, CB7, Settings, interface fonts and live language switching, last document folder, reader settings, horizontal scrolling, spreads, wide sheets, library, Escape, direct open, arrow and paging keys, mouse pan, zoom and mixed-size page fit, multi-PDF import, context menus, removal and cancellation, filters, favorites, hidden items, covers, navigation, selection, search, replacement, failed open, JSON settings and SQLite resume."
+        "AppKit smoke test passed: DOC, DOCX, ODT, RTF, TXT, CBZ, CBR, CB7, Settings, interface fonts and live language switching, last document folder, reader settings, horizontal scrolling, spreads, wide sheets, library, Escape, direct open, arrow and paging keys, mouse pan, zoom and mixed-size page fit, multi-PDF import, context menus, removal and cancellation, filters, favorites, hidden items, covers, navigation, selection, search, replacement, failed open, JSON settings and SQLite resume."
     );
 }
 
@@ -335,8 +335,9 @@ fn check_comics(
 ) {
     for panel in [delegate.open_panel(), delegate.add_panel()] {
         let types = panel.allowedContentTypes().to_vec();
-        assert_eq!(types.len(), 8);
+        assert_eq!(types.len(), 9);
         for id in [
+            "org.oasis-open.opendocument.text",
             "public.rtf",
             "public.plain-text",
             "com.microsoft.word.doc",
@@ -453,7 +454,17 @@ fn check_text_documents(
         std::fs::write(&sample, invalid).unwrap();
         assert!(reader::page_count(&url).is_err());
     }
-    for ext in ["doc", "docx", "rtf", "txt"] {
+    // DOCX and ODT both have ZIP headers. The selected importer must distinguish them.
+    let renamed = dir.join("Renamed.odt");
+    std::fs::copy("samples/sample.docx", &renamed).unwrap();
+    let renamed = NSURL::from_file_path(renamed).unwrap();
+    assert_eq!(
+        reader::page_count(&renamed),
+        Err(crate::i18n::t("error.odt"))
+    );
+    assert!(reader::cover(&renamed).is_none());
+
+    for ext in ["doc", "docx", "odt", "rtf", "txt"] {
         let path = dir.join(format!("Document.{}", ext.to_ascii_uppercase()));
         let original = if ext == "txt" {
             format!("Lorem ipsum\n{}Lorem ipsum\nid sapien\n", txt.repeat(14)).into_bytes()

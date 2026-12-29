@@ -248,7 +248,7 @@ impl Delegate {
         // SAFETY: UTTypePDF is a system constant on all supported macOS versions.
         let mut types = vec![unsafe { UTTypePDF }.retain()];
         types.extend(
-            ["cbz", "cbr", "cb7", "doc", "docx", "rtf", "txt"]
+            ["cbz", "cbr", "cb7", "doc", "docx", "odt", "rtf", "txt"]
                 .into_iter()
                 .filter_map(|ext| UTType::typeWithFilenameExtension(&NSString::from_str(ext))),
         );
