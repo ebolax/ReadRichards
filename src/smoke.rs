@@ -28,7 +28,16 @@ pub(crate) fn press_key(
     flags: NSEventModifierFlags,
     code: u16,
 ) {
-    let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+    app.sendEvent(&key_event(window, key, flags, code));
+}
+
+fn key_event(
+    window: &NSWindow,
+    key: &NSString,
+    flags: NSEventModifierFlags,
+    code: u16,
+) -> Retained<NSEvent> {
+    NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
         NSEventType::KeyDown,
         objc2_foundation::NSPoint::new(0., 0.),
         flags,
@@ -39,8 +48,96 @@ pub(crate) fn press_key(
         key,
         false,
         code,
-    ).unwrap();
-    app.sendEvent(&event);
+    ).unwrap()
+}
+
+fn check_appearance(app: &NSApplication, delegate: &Delegate, window: &NSWindow) {
+    use objc2_app_kit::NSAppearanceCustomization;
+    use settings::Theme;
+    let menu = app
+        .mainMenu()
+        .unwrap()
+        .itemAtIndex(0)
+        .unwrap()
+        .submenu()
+        .unwrap();
+    let item = menu.itemWithTitle(ns_string!("Settings…")).unwrap();
+    assert_eq!(&*item.keyEquivalent(), ns_string!(","));
+    assert_eq!(item.action(), Some(objc2::sel!(showSettings:)));
+    assert_eq!(
+        item.keyEquivalentModifierMask(),
+        NSEventModifierFlags::Command
+    );
+    let event = key_event(window, ns_string!(","), NSEventModifierFlags::Command, 43);
+    assert!(app.mainMenu().unwrap().performKeyEquivalent(&event));
+    let settings = delegate.ivars().settings.get().unwrap();
+    let panel = &settings.panel;
+    assert!(panel.isVisible());
+    let choice = &settings.theme;
+    assert_eq!(choice.selectedSegment(), 0);
+    for theme in [Theme::Light, Theme::Dark, Theme::System] {
+        choice.setSelectedSegment(theme as isize);
+        // SAFETY: Dispatch the control’s installed action to its live delegate.
+        assert!(unsafe { choice.sendAction_to(choice.action(), choice.target().as_deref()) });
+        assert_eq!(delegate.ivars().storage.theme().unwrap(), theme);
+        if theme == Theme::System {
+            assert!(app.appearance().is_none());
+        } else {
+            let expected = if theme == Theme::Light {
+                "NSAppearanceNameAqua"
+            } else {
+                "NSAppearanceNameDarkAqua"
+            };
+            assert_eq!(window.effectiveAppearance().name().to_string(), expected);
+            assert_eq!(panel.effectiveAppearance().name().to_string(), expected);
+        }
+    }
+    use crate::fonts::{Typeface, Weight};
+    let font = &settings.font;
+    assert_eq!(font.indexOfSelectedItem(), Typeface::Manrope.index());
+    for (face, label) in Typeface::OPTIONS
+        .into_iter()
+        .chain([(Typeface::Manrope, "Manrope")])
+    {
+        font.selectItemAtIndex(face.index());
+        assert_eq!(font.titleOfSelectedItem().unwrap().to_string(), label);
+        // SAFETY: Dispatch the installed font action to the application delegate.
+        assert!(unsafe { font.sendAction_to(font.action(), font.target().as_deref()) });
+        assert_eq!(delegate.ivars().storage.typeface().unwrap(), face);
+        let mut names = std::collections::HashSet::new();
+        for weight in [
+            Weight::Regular,
+            Weight::Medium,
+            Weight::SemiBold,
+            Weight::Bold,
+            Weight::ExtraBold,
+        ] {
+            let f = delegate.ivars().fonts.get(weight, 13);
+            let family = f.familyName().unwrap().to_string();
+            match face {
+                Typeface::System => assert_eq!(
+                    family,
+                    objc2_app_kit::NSFont::systemFontOfSize(13.)
+                        .familyName()
+                        .unwrap()
+                        .to_string()
+                ),
+                Typeface::Rounded => assert!(family.contains("Rounded")),
+                _ => assert_eq!(family, label),
+            }
+            assert!(
+                names.insert(f.fontName().to_string()),
+                "Repeated weight for {label}"
+            );
+        }
+        assert_eq!(
+            font.font().unwrap().fontName(),
+            delegate.ivars().fonts.get(Weight::SemiBold, 13).fontName()
+        );
+    }
+    panel.performClose(None);
+    assert!(!panel.isVisible());
+    assert!(window.isVisible());
 }
 
 pub(super) fn run(app: &NSApplication, delegate: &Delegate) {
@@ -48,6 +145,7 @@ pub(super) fn run(app: &NSApplication, delegate: &Delegate) {
     let window = delegate.ivars().window.get().expect("AppKit launched");
     assert!(app.mainMenu().unwrap().numberOfItems() >= 4);
     assert_eq!(window.title().to_string(), "ReadRichards");
+    check_appearance(app, delegate, window);
 
     let dir = tempfile::tempdir().unwrap();
     let url = NSURL::from_file_path(dir.path().join("Sample document.pdf")).unwrap();
@@ -69,6 +167,7 @@ pub(super) fn run(app: &NSApplication, delegate: &Delegate) {
     assert!(delegate.open_with_policy(&url, LibraryPolicy::ExistingOnly));
     let direct = delegate.ivars().reader.borrow().clone().unwrap();
     direct.check_unlisted();
+    check_appearance(app, delegate, window);
     assert!(unsafe { app.sendAction_to_from(objc2::sel!(focusSearch:), Some(&direct), None) });
     press_escape(app, window);
     assert!(delegate.ivars().reader.borrow().is_none());
@@ -149,6 +248,6 @@ pub(super) fn run(app: &NSApplication, delegate: &Delegate) {
     library::check_import(delegate, &url);
 
     println!(
-        "AppKit smoke test passed: last document folder, reader settings, focus regions, spreads, wide sheets, library, Escape, direct open, arrow and paging keys, mouse pan, zoom and fit, multi-PDF import, context menus, removal and cancellation, filters, favorites, hidden items, covers, navigation, selection, search, replacement, failed open, JSON settings and SQLite resume."
+        "AppKit smoke test passed: Settings, appearance and interface fonts, last document folder, reader settings, focus regions, spreads, wide sheets, library, Escape, direct open, arrow and paging keys, mouse pan, zoom and fit, multi-PDF import, context menus, removal and cancellation, filters, favorites, hidden items, covers, navigation, selection, search, replacement, failed open, JSON settings and SQLite resume."
     );
 }

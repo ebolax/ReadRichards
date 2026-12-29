@@ -1,9 +1,12 @@
 use super::{Reader, sidebar::Sidebar};
-use crate::window::rect;
+use crate::{
+    fonts::{Fonts, Weight},
+    window::rect,
+};
 use objc2::{MainThreadOnly, rc::Retained, runtime::Sel, sel};
 use objc2_app_kit::{
-    NSAutoresizingMaskOptions as Mask, NSButton, NSColor, NSControl, NSFont, NSImage,
-    NSSearchField, NSSlider, NSTextAlignment, NSTextField, NSView,
+    NSAutoresizingMaskOptions as Mask, NSButton, NSColor, NSControl, NSImage, NSSearchField,
+    NSSlider, NSTextAlignment, NSTextField, NSView,
 };
 use objc2_foundation::{NSString, ns_string};
 
@@ -13,6 +16,7 @@ pub(super) struct Controls {
     pub sidebar: Sidebar,
     pub slider: Retained<NSSlider>,
     pub badge: Retained<NSTextField>,
+    count: Retained<NSTextField>,
     pub home: Retained<NSButton>,
     pub add: Retained<NSButton>,
     pub page: Retained<NSTextField>,
@@ -52,7 +56,6 @@ impl Controls {
         badge.setAlignment(NSTextAlignment::Center);
         badge.setDrawsBackground(true);
         badge.setBackgroundColor(Some(&NSColor::windowBackgroundColor()));
-        badge.setFont(Some(&NSFont::systemFontOfSize(11.)));
         root.addSubview(&badge);
         let button = |symbol: &str, label: &str, x: f64| {
             let label = NSString::from_str(label);
@@ -92,12 +95,12 @@ impl Controls {
         let label = |x: f64, width: f64, text: &str| {
             let field = NSTextField::labelWithString(&NSString::from_str(text), mtm);
             field.setFrame(rect(x, 13., width, 19.));
-            field.setFont(Some(&NSFont::systemFontOfSize(12.)));
             field.setTextColor(Some(&NSColor::secondaryLabelColor()));
             bar.addSubview(&field);
             field
         };
-        bottom.addSubview(&label(153., 72., &format!("of {count}")));
+        let count = label(153., 72., &format!("of {count}"));
+        bottom.addSubview(&count);
         let search = NSSearchField::initWithFrame(
             NSSearchField::alloc(mtm),
             rect(176., 10., width - 476., 26.),
@@ -121,6 +124,7 @@ impl Controls {
             sidebar,
             slider,
             badge,
+            count,
             page,
             previous,
             next,
@@ -129,6 +133,17 @@ impl Controls {
             back,
             forward,
         }
+    }
+
+    pub fn apply_fonts(&self, fonts: &Fonts) {
+        self.home.setFont(Some(&fonts.get(Weight::SemiBold, 12)));
+        self.add.setFont(Some(&fonts.get(Weight::SemiBold, 12)));
+        self.page.setFont(Some(&fonts.get(Weight::Regular, 13)));
+        self.search.setFont(Some(&fonts.get(Weight::Regular, 13)));
+        self.badge.setFont(Some(&fonts.get(Weight::Regular, 11)));
+        self.count.setFont(Some(&fonts.get(Weight::Regular, 12)));
+        self.status.setFont(Some(&fonts.get(Weight::Regular, 12)));
+        self.sidebar.apply_fonts(fonts);
     }
 
     pub fn set_direction(&self, rtl: bool) {

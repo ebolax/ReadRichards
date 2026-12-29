@@ -167,6 +167,10 @@ define_class!(
 );
 
 impl Reader {
+    pub(super) fn apply_fonts(&self, fonts: &crate::fonts::Fonts) {
+        self.ivars().controls.apply_fonts(fonts);
+    }
+
     pub(super) fn capabilities(&self) -> ReaderCapabilities {
         self.ivars().document.capabilities()
     }

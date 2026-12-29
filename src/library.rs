@@ -1,4 +1,5 @@
 //! Native library browser. The reader and library share the main window.
+use crate::fonts::Weight;
 use crate::{Delegate, reader::load_pdf, storage::Entry, window::rect};
 use objc2::{DefinedClass, MainThreadOnly, rc::Retained, sel};
 use objc2_app_kit::*;
@@ -6,7 +7,9 @@ use objc2_foundation::{
     NSArray, NSObjectNSDelayedPerforming, NSPoint, NSRect, NSSize, NSString, NSURL, ns_string,
 };
 use objc2_pdf_kit::PDFDisplayBox;
-use std::collections::HashMap;
+mod buttons;
+mod covers;
+pub(crate) use covers::Covers;
 
 const SHELVES: [&str; 5] = ["Home", "Library", "Continue", "Favorites", "Hidden"];
 const OPEN: isize = -16;
@@ -64,7 +67,6 @@ pub(super) struct Library {
     offset: usize,
     featured: Option<i64>,
     scroll: Option<Retained<NSScrollView>>,
-    covers: HashMap<i64, Option<Retained<NSImage>>>,
     pending: Vec<(i64, Retained<NSButton>)>,
     scheduled: bool,
     error: bool,
@@ -165,7 +167,6 @@ impl Delegate {
             offset: 0,
             featured: None,
             scroll: None,
-            covers: HashMap::new(),
             pending: Vec::new(),
             scheduled: false,
         }));
@@ -282,7 +283,7 @@ impl Delegate {
         }
         if let Some(lib) = self.ivars().library.borrow_mut().as_mut() {
             lib.entries.retain(|e| e.id != id || e.path != path);
-            lib.covers.remove(&id);
+            self.ivars().covers.borrow_mut().remove(id);
             lib.render(self);
         }
     }
@@ -341,22 +342,18 @@ fn panel(parent: &NSView, frame: NSRect, color: &NSColor, radius: f64) {
 }
 
 fn label(
+    d: &Delegate,
     parent: &NSView,
     frame: NSRect,
     text: &str,
-    size: f64,
-    bold: bool,
+    size: u8,
+    weight: Weight,
 ) -> Retained<NSTextField> {
     let field = NSTextField::labelWithString(&NSString::from_str(text), parent.mtm());
     field.setFrame(frame);
     field.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
-    let font = if bold {
-        NSFont::boldSystemFontOfSize(size)
-    } else {
-        NSFont::systemFontOfSize(size)
-    };
-    field.setFont(Some(&font));
-    if !bold {
+    field.setFont(Some(&d.ivars().fonts.get(weight, size)));
+    if weight == Weight::Regular {
         field.setTextColor(Some(&NSColor::secondaryLabelColor()));
     }
     field.setToolTip(Some(&NSString::from_str(text)));
@@ -371,64 +368,68 @@ fn button(
     title: &str,
     tag: isize,
 ) -> Retained<NSButton> {
-    // SAFETY: These actions accept one sender and the delegate outlives the window.
     let action = match tag {
         OPEN => sel!(chooseDocument:),
         ADD => sel!(addToLibrary:),
         _ => sel!(libraryAction:),
     };
-    let b = unsafe {
-        NSButton::buttonWithTitle_target_action(
-            &NSString::from_str(title),
-            Some(delegate),
-            Some(action),
-            parent.mtm(),
-        )
+    let symbol = match tag {
+        OPEN => "folder",
+        ADD => "plus",
+        READ => "book",
+        FAVORITE => "heart",
+        HIDE => "eye.slash",
+        REVEAL => "folder",
+        REMOVE => "trash",
+        PREV => "chevron.left",
+        NEXT => "chevron.right",
+        _ => "",
     };
-    b.setFrame(frame);
+    let b = if symbol.is_empty() {
+        NSButton::initWithFrame(NSButton::alloc(parent.mtm()), frame)
+    } else {
+        buttons::flat(parent.mtm(), frame)
+    };
+    b.setTitle(&NSString::from_str(title));
+    // SAFETY: These actions accept one sender and the delegate outlives the window.
+    unsafe {
+        b.setTarget(Some(delegate));
+        b.setAction(Some(action));
+    }
     b.setTag(tag);
+    b.setBordered(false);
     b.setRefusesFirstResponder(true);
-    if matches!(tag, OPEN | ADD | READ) {
-        let symbol = match tag {
-            OPEN => ns_string!("folder"),
-            ADD => ns_string!("plus"),
-            _ => ns_string!("book"),
-        };
-        let icon = NSImage::imageWithSystemSymbolName_accessibilityDescription(symbol, None);
-        b.setImage(icon.as_deref());
-        b.setImagePosition(NSCellImagePosition::ImageLeft);
+    if !symbol.is_empty() {
+        set_symbol(&b, symbol);
+        b.setImagePosition(if tag == NEXT {
+            NSCellImagePosition::ImageRight
+        } else {
+            NSCellImagePosition::ImageLeft
+        });
         b.setImageHugsTitle(true);
         b.setAlignment(NSTextAlignment::Center);
-        b.setBordered(false);
-        b.setFont(Some(&NSFont::boldSystemFontOfSize(13.)));
-        if tag == OPEN {
-            panel(
-                parent,
-                frame,
-                &NSColor::labelColor().colorWithAlphaComponent(0.10),
-                8.,
-            );
+        let (weight, size) = if matches!(tag, OPEN | ADD | READ) {
+            (Weight::SemiBold, 13)
         } else {
-            panel(parent, frame, &accent(), 8.);
+            (Weight::Medium, 12)
+        };
+        b.setFont(Some(&delegate.ivars().fonts.get(weight, size)));
+        if tag == ADD {
             b.setContentTintColor(Some(&NSColor::blackColor()));
+        } else {
+            b.setContentTintColor(Some(&NSColor::labelColor()));
         }
-    }
-    if matches!(tag, FAVORITE | HIDE | REVEAL | REMOVE | PREV | NEXT) {
-        panel(
-            parent,
-            rect(
-                frame.origin.x + 2.,
-                frame.origin.y + 1.,
-                frame.size.width - 4.,
-                frame.size.height - 2.,
-            ),
-            &NSColor::labelColor().colorWithAlphaComponent(0.09),
-            6.,
-        );
-        b.setBordered(false);
     }
     parent.addSubview(&b);
     b
+}
+
+fn set_symbol(button: &NSButton, name: &str) {
+    let icon = NSImage::imageWithSystemSymbolName_accessibilityDescription(
+        &NSString::from_str(name),
+        None,
+    );
+    button.setImage(icon.as_deref());
 }
 
 fn columns(width: f64) -> usize {
@@ -463,7 +464,7 @@ impl Library {
             self.scheduled = true;
             // SAFETY: The delegate implements loadCover: and checks for a live library.
             unsafe {
-                d.performSelector_withObject_afterDelay(sel!(loadCover:), None, 0.01);
+                d.performSelector_withObject_afterDelay(sel!(loadCover:), None, 0.0);
             }
         }
     }
@@ -471,23 +472,26 @@ impl Library {
     // Render one first page per run loop turn, only for the current shelf page.
     pub(super) fn load_cover(&mut self, d: &Delegate) {
         self.scheduled = false;
-        if let Some((id, b)) = self.pending.pop() {
-            let image =
-                self.covers.entry(id).or_insert_with(|| {
-                    let item = self.entries.iter().find(|e| e.id == id)?;
-                    let url = NSURL::from_file_path(&item.path)?;
-                    // SAFETY: Local PDFKit objects are used on the AppKit thread.
-                    unsafe {
-                        let (pdf, _) = load_pdf(&url).ok()?;
-                        Some(pdf.pageAtIndex(0)?.thumbnailOfSize_forBox(
-                            NSSize::new(240., 320.),
-                            PDFDisplayBox::CropBox,
-                        ))
-                    }
-                });
-            if let Some(image) = image {
-                b.setImage(Some(image));
-            }
+        if let Some((id, b)) = self.pending.pop()
+            && let Some(item) = self.entries.iter().find(|e| e.id == id)
+            && let Some(key) = Covers::key(item)
+            && let Some(url) = NSURL::from_file_path(&item.path)
+            && let Ok((pdf, _)) = load_pdf(&url)
+            // SAFETY: The validated PDF has at least one page and stays on the main thread.
+            && let Some(page) = unsafe { pdf.pageAtIndex(0) }
+        {
+            let image = unsafe {
+                page.thumbnailOfSize_forBox(NSSize::new(240., 320.), PDFDisplayBox::CropBox)
+            };
+            b.setImage(Some(&image));
+            // The inspector, feature and grid may all show the same book.
+            self.pending.retain(|(other, button)| {
+                if *other == id {
+                    button.setImage(Some(&image));
+                }
+                *other != id
+            });
+            d.ivars().covers.borrow_mut().insert(id, key, image);
         }
         self.schedule(d);
     }
@@ -506,21 +510,27 @@ impl Library {
         unsafe {
             b.setMenu(Some(&menu));
         }
-        b.setBordered(false);
         b.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
         b.setImagePosition(NSCellImagePosition::ImageOnly);
         b.setToolTip(Some(&NSString::from_str(&format!(
             "{}\nDouble-click to open",
             item.path.display()
         ))));
-        let fallback = NSImage::imageWithSystemSymbolName_accessibilityDescription(
-            ns_string!("doc.richtext"),
-            Some(&NSString::from_str(item.title())),
-        );
-        let cached = self.covers.get(&item.id);
-        b.setImage(cached.and_then(|i| i.as_deref()).or(fallback.as_deref()));
-        if cached.is_none() {
-            self.pending.push((item.id, b));
+        let key = Covers::key(item);
+        if let Some(image) = key
+            .as_ref()
+            .and_then(|k| d.ivars().covers.borrow_mut().get(k))
+        {
+            b.setImage(Some(&image));
+        } else {
+            let fallback = NSImage::imageWithSystemSymbolName_accessibilityDescription(
+                ns_string!("doc.richtext"),
+                Some(&NSString::from_str(item.title())),
+            );
+            b.setImage(fallback.as_deref());
+            if key.is_some() {
+                self.pending.push((item.id, b));
+            }
         }
         menu
     }
@@ -626,9 +636,6 @@ impl Library {
         }
         grid.scrollPoint(NSPoint::new(0., y));
         self.scroll = Some(scroll);
-        if self.covers.len() > LIMIT * 3 {
-            self.covers.clear();
-        }
         self.pending.reverse();
         self.schedule(d);
     }
@@ -665,11 +672,12 @@ impl Library {
                 0.,
             );
             label(
+                d,
                 &root,
                 rect(19., h - 38., 130., 22.),
                 "ReadRichards",
-                16.,
-                true,
+                16,
+                Weight::ExtraBold,
             );
         }
         for (i, name) in SHELVES.iter().enumerate() {
@@ -692,10 +700,12 @@ impl Library {
                 inset.size.width -= 16.;
             }
             let b = button(&root, d, inset, name, SHELF - i as isize);
-            b.setBordered(false);
-            if i == self.shelf {
-                b.setFont(Some(&NSFont::boldSystemFontOfSize(13.)));
-            }
+            let weight = if i == self.shelf {
+                Weight::Bold
+            } else {
+                Weight::Medium
+            };
+            b.setFont(Some(&d.ivars().fonts.get(weight, 13)));
             if side > 0. {
                 let symbol = ["house", "books.vertical", "clock", "heart", "eye.slash"][i];
                 let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
@@ -710,11 +720,12 @@ impl Library {
         // The shelf is already highlighted in the navigation row on narrow windows.
         let search_left = if w - side >= 620. {
             label(
+                d,
                 &root,
                 rect(side + 20., h - 39., 100., 24.),
                 SHELVES[self.shelf],
-                17.,
-                true,
+                17,
+                Weight::ExtraBold,
             );
             side + 124.
         } else {
@@ -724,6 +735,8 @@ impl Library {
         let open_x = add_x - 168.;
         let available = open_x - 16. - search_left;
         let sw = available.min(440.);
+        self.search
+            .setFont(Some(&d.ivars().fonts.get(Weight::Regular, 13)));
         self.search
             .setFrame(rect(search_left + (available - sw) / 2., h - 41., sw, 26.));
         let open = button(
@@ -781,21 +794,23 @@ impl Library {
         icon.setContentTintColor(Some(&accent()));
         root.addSubview(&icon);
         label(
+            d,
             &root,
             rect(side, top / 2. - 36., w - side, 30.),
             message,
-            21.,
-            true,
+            21,
+            Weight::ExtraBold,
         )
         .setAlignment(NSTextAlignment::Center);
         if self.shelf <= 1 && no_query {
             add.setKeyEquivalent(ns_string!("\r"));
             label(
+                d,
                 &root,
                 rect(side, top / 2. - 64., w - side, 22.),
                 "Choose Add to Library or press ⇧⌘O.",
-                14.,
-                false,
+                14,
+                Weight::Regular,
             )
             .setAlignment(NSTextAlignment::Center);
         }
@@ -820,6 +835,7 @@ impl Library {
         let text_width = width - 238.;
         let base = height - 62.;
         label(
+            d,
             grid,
             rect(44., base, text_width, 18.),
             if item.page > 1 {
@@ -827,28 +843,31 @@ impl Library {
             } else {
                 "READY TO READ"
             },
-            11.,
-            false,
+            11,
+            Weight::Regular,
         );
         label(
+            d,
             grid,
             rect(44., base - 40., text_width, 36.),
             item.title(),
-            26.,
-            true,
+            26,
+            Weight::Bold,
         );
         label(
+            d,
             grid,
             rect(44., base - 65., text_width, 20.),
             &item.progress(),
-            13.,
-            false,
+            13,
+            Weight::Regular,
         );
+        let available = item.path.is_file();
         let read = button(
             grid,
             d,
-            rect(44., base - 108., 160., 32.),
-            if !item.path.is_file() {
+            rect(44., base - 108., 176., 34.),
+            if !available {
                 "File unavailable"
             } else if item.page > 1 {
                 "Continue Reading"
@@ -857,13 +876,13 @@ impl Library {
             },
             READ,
         );
+        read.setEnabled(available);
         // The Home feature can differ from the current inspector selection.
         read.setTag(if Some(item.id) == self.selected {
             READ
         } else {
             OPEN_FEATURE
         });
-        read.setEnabled(item.path.is_file());
         if compact {
             self.actions(grid, d, index, 40., y + 12., text_width);
         }
@@ -876,17 +895,18 @@ impl Library {
         let page = &items[self.offset..(self.offset + LIMIT).min(items.len())];
         let y = height - head - 44.;
         label(
+            d,
             grid,
             rect(22., y, width - 190., 25.),
             if home { "Recently added" } else { "Documents" },
-            18.,
-            true,
+            18,
+            Weight::ExtraBold,
         );
         if items.len() > LIMIT {
             button(
                 grid,
                 d,
-                rect(width - 166., y - 2., 72., 30.),
+                rect(width - 176., y - 2., 78., 30.),
                 "Previous",
                 PREV,
             )
@@ -913,11 +933,12 @@ impl Library {
             let item = &self.entries[i];
             progress(grid, x + 9., bottom + 51., step - 18., item);
             let title = label(
+                d,
                 grid,
                 rect(x + 6., bottom + 26., step - 12., 19.),
                 item.title(),
-                13.,
-                true,
+                13,
+                Weight::Bold,
             );
             title.setToolTip(Some(&NSString::from_str(&item.path.to_string_lossy())));
             let info = if item.path.is_file() {
@@ -935,11 +956,12 @@ impl Library {
                 "File unavailable".into()
             };
             let metadata = label(
+                d,
                 grid,
                 rect(x + 6., bottom + 8., step - 12., 17.),
                 &info,
-                11.,
-                false,
+                11,
+                Weight::Regular,
             );
             // SAFETY: The card labels share their cover's document menu.
             unsafe {
@@ -951,16 +973,20 @@ impl Library {
 
     fn actions(&self, parent: &NSView, d: &Delegate, index: usize, x: f64, y: f64, width: f64) {
         let item = &self.entries[index];
+        let compact = width >= 240.;
         let titles = [
             if item.favorite {
-                "♥ Favorited"
+                "Favorited"
             } else {
                 "Favorite"
             },
             if item.hidden { "Unhide" } else { "Hide" },
-            "Reveal",
+            if compact {
+                "Reveal"
+            } else {
+                "Reveal in Finder"
+            },
         ];
-        let compact = width >= 240.;
         let step = (width / 3.).min(110.);
         let remove = button(
             parent,
@@ -969,7 +995,7 @@ impl Library {
             "Remove from Library…",
             REMOVE,
         );
-        remove.setFont(Some(&NSFont::systemFontOfSize(12.)));
+        remove.setHasDestructiveAction(true);
         remove.setContentTintColor(Some(&NSColor::systemRedColor()));
         for (n, tag) in [FAVORITE, HIDE, REVEAL].into_iter().enumerate() {
             let frame = if compact {
@@ -980,7 +1006,12 @@ impl Library {
                 rect(x + n as f64 * width / 2., y + 68., width / 2., 30.)
             };
             let b = button(parent, d, frame, titles[n], tag);
-            b.setFont(Some(&NSFont::systemFontOfSize(12.)));
+            if tag == FAVORITE && item.favorite {
+                set_symbol(&b, "heart.fill");
+            }
+            if tag == HIDE && item.hidden {
+                set_symbol(&b, "eye");
+            }
             if tag == REVEAL {
                 b.setEnabled(item.path.is_file());
             }
@@ -1000,27 +1031,36 @@ impl Library {
         self.cover(parent, d, rect(x + 18., top - 156., 100., height), index);
         let item = &self.entries[index];
         let x = x + 16.;
-        label(parent, rect(x, top - 186., 186., 17.), "PDF", 11., false);
         label(
+            d,
+            parent,
+            rect(x, top - 186., 186., 17.),
+            "PDF",
+            11,
+            Weight::Regular,
+        );
+        label(
+            d,
             parent,
             rect(x, top - 213., 186., 25.),
             item.title(),
-            18.,
-            true,
+            18,
+            Weight::Bold,
         );
         label(
+            d,
             parent,
             rect(x, top - 236., 186., 20.),
             &item.progress(),
-            12.,
-            false,
+            12,
+            Weight::Regular,
         );
         progress(parent, x, top - 246., 186., item);
         let available = item.path.is_file();
         button(
             parent,
             d,
-            rect(x - 3., top - 296., 192., 34.),
+            rect(x, top - 296., 186., 34.),
             if available {
                 "Open in Reader"
             } else {
@@ -1030,32 +1070,36 @@ impl Library {
         )
         .setEnabled(available);
         label(
+            d,
             parent,
             rect(x, top - 328., 186., 18.),
             "Last opened",
-            11.,
-            false,
+            11,
+            Weight::Regular,
         );
         label(
+            d,
             parent,
             rect(x, top - 348., 186., 20.),
             item.last_opened.as_deref().unwrap_or("Never"),
-            13.,
-            true,
+            13,
+            Weight::Medium,
         );
         label(
+            d,
             parent,
             rect(x, top - 378., 186., 18.),
             "Location",
-            11.,
-            false,
+            11,
+            Weight::Regular,
         );
         label(
+            d,
             parent,
             rect(x, top - 398., 186., 20.),
             &item.path.to_string_lossy(),
-            12.,
-            true,
+            12,
+            Weight::Medium,
         );
         self.actions(parent, d, index, x - 4., 10., 194.);
     }
@@ -1085,7 +1129,11 @@ pub(super) fn check_library(d: &Delegate) {
         .as_mut()
         .unwrap()
         .load_cover(d);
-    assert!(d.ivars().library.borrow().as_ref().unwrap().covers[&id].is_some());
+    let entry = d.ivars().storage.entries().unwrap().pop().unwrap();
+    let key = Covers::key(&entry).unwrap();
+    let cached = d.ivars().covers.borrow_mut().get(&key).unwrap();
+    let dir = d.ivars().storage.cover_dir();
+    covers::check_cache(entry, cached.clone());
     click(FAVORITE);
     click(SHELF - 3);
     assert_eq!(selected(), Some(id));
@@ -1116,6 +1164,19 @@ pub(super) fn check_library(d: &Delegate) {
     reader.check_reset(2);
     reader.check_home();
 
+    assert!(
+        d.ivars()
+            .library
+            .borrow()
+            .as_ref()
+            .unwrap()
+            .pending
+            .is_empty()
+    );
+    assert!(std::ptr::eq(
+        &*cached,
+        &*d.ivars().covers.borrow_mut().get(&key).unwrap()
+    ));
     let home = w.contentView().unwrap();
     let read = home
         .viewWithTag(READ)
@@ -1127,7 +1188,20 @@ pub(super) fn check_library(d: &Delegate) {
     }
     let reader = d.ivars().reader.borrow().clone().unwrap();
     reader.check_reset(2);
+    // Simulate launching with an empty memory cache and existing thumbnails.
+    d.ivars().covers.replace(Covers::new(dir.clone()));
     reader.check_home();
+    assert!(
+        d.ivars()
+            .library
+            .borrow()
+            .as_ref()
+            .unwrap()
+            .pending
+            .is_empty()
+    );
+    let from_disk = d.ivars().covers.borrow_mut().get(&key).unwrap();
+    assert_eq!(cached.size(), from_disk.size());
 
     let entry = d.ivars().storage.entries().unwrap().pop().unwrap();
     let source = std::fs::read(&entry.path).unwrap();
@@ -1149,6 +1223,8 @@ pub(super) fn check_library(d: &Delegate) {
     assert_eq!(selected(), None);
     assert!(d.ivars().storage.entries().unwrap().is_empty());
     assert_eq!(std::fs::read(&entry.path).unwrap(), source);
+    assert!(!dir.join(&key).exists());
+    assert!(d.ivars().covers.borrow_mut().get(&key).is_none());
     assert!(d.open(&NSURL::from_file_path(&entry.path).unwrap()));
     d.ivars().storage.check_saved(1);
     let reader = d.ivars().reader.borrow().clone().unwrap();
@@ -1182,6 +1258,14 @@ pub(super) fn check_paging(d: &Delegate) {
         };
         let open = control(OPEN);
         let add = control(ADD);
+        assert_eq!(
+            control(REVEAL).title().to_string(),
+            if width >= 960. {
+                "Reveal in Finder"
+            } else {
+                "Reveal"
+            }
+        );
         assert_eq!(open.action(), Some(sel!(chooseDocument:)));
         assert_eq!(add.action(), Some(sel!(addToLibrary:)));
         assert!(open.frame().origin.x + open.frame().size.width < add.frame().origin.x);
@@ -1190,7 +1274,19 @@ pub(super) fn check_paging(d: &Delegate) {
             search.size.width >= 150.
                 && search.origin.x + search.size.width < open.frame().origin.x
         );
-        for b in [open, add, control(READ)] {
+        for b in [
+            open,
+            add,
+            control(READ),
+            control(FAVORITE),
+            control(HIDE),
+            control(REVEAL),
+            control(REMOVE),
+            control(PREV),
+            control(NEXT),
+        ] {
+            assert!(!b.isBordered());
+            assert!(b.image().is_some());
             assert!(b.imageHugsTitle());
             assert_eq!(b.alignment(), NSTextAlignment::Center);
         }

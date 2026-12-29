@@ -1,9 +1,12 @@
 use super::{Reader, layout::*};
-use crate::window::rect;
+use crate::{
+    fonts::{Fonts, Weight},
+    window::rect,
+};
 use objc2::{MainThreadOnly, rc::Retained, sel};
 use objc2_app_kit::{
-    NSAutoresizingMaskOptions as Mask, NSButton, NSColor, NSControl, NSFont, NSPopUpButton,
-    NSScrollView, NSSegmentedControl, NSSlider, NSTextField, NSView,
+    NSAutoresizingMaskOptions as Mask, NSButton, NSColor, NSControl, NSPopUpButton, NSScrollView,
+    NSSegmentedControl, NSSlider, NSTextField, NSView,
 };
 use objc2_foundation::{NSPoint, NSString};
 
@@ -16,6 +19,7 @@ const FITS: [Fit; 4] = [Fit::Smart, Fit::Page, Fit::Width, Fit::Height];
 const WIDE: [Wide; 3] = [Wide::Keep, Wide::Split, Wide::Rotate];
 
 pub struct Sidebar {
+    labels: Vec<(Retained<NSTextField>, u8)>,
     container: Retained<NSView>,
     pub scroll: Retained<NSScrollView>,
     toggle: Retained<NSButton>,
@@ -67,11 +71,12 @@ impl Sidebar {
         scroll.setDocumentView(Some(&container));
         scroll.setHidden(true);
         root.addSubview(&scroll);
-        let label = |title: &str, x: f64, y: f64, w: f64, font: f64| {
+        let mut labels = Vec::new();
+        let mut label = |title: &str, x: f64, y: f64, w: f64, font: u8| {
             let field = NSTextField::labelWithString(&NSString::from_str(title), mtm);
             field.setFrame(rect(x, HEIGHT - y - 24., w, 23.));
-            field.setFont(Some(&NSFont::boldSystemFontOfSize(font)));
-            if font <= 11. {
+            labels.push((field.clone(), font));
+            if font <= 11 {
                 field.setTextColor(Some(&NSColor::secondaryLabelColor()));
             }
             body.addSubview(&field);
@@ -99,11 +104,11 @@ impl Sidebar {
         toggle.setFrame(rect(size.width - 148., 7., 140., 32.));
         toggle.setAutoresizingMask(Mask::ViewMinXMargin);
         bar.addSubview(&toggle);
-        label("Reader Settings", 16., 15., 215., 18.);
+        label("Reader Settings", 16., 15., 215., 18);
         let close = button("×", 239., 9., 34.);
         close.setToolTip(Some(&NSString::from_str("Close reader settings")));
-        label("LAYOUT", 16., 54., 250., 11.);
-        label("Reading mode", 16., 76., 248., 13.);
+        label("LAYOUT", 16., 54., 250., 11);
+        label("Reading mode", 16., 76., 248., 13);
         let modes = TITLES
             .iter()
             .enumerate()
@@ -143,7 +148,6 @@ impl Sidebar {
             control
         };
         let segments = |title: &str, items: &[&str], y: f64| {
-            label(title, 16., y, 248., 13.);
             let control = NSSegmentedControl::initWithFrame(
                 NSSegmentedControl::alloc(mtm),
                 rect(12., HEIGHT - y - 51., 262., 29.),
@@ -159,12 +163,14 @@ impl Sidebar {
         };
         let spacing = check("Page gap", 169.);
         let gap = slider("Gap size", 16., 195., 184., 0., 64.);
-        let gap_label = label("", 211., 198., 65., 11.);
+        let gap_label = label("", 211., 198., 65., 11);
+        label("Direction", 16., 226., 248., 13);
         let direction = segments("Direction", &["Auto", "Left →", "← Right"], 226.);
-        label("PAGE", 16., 298., 248., 11.);
+        label("PAGE", 16., 298., 248., 11);
+        label("Fit", 16., 320., 248., 13);
         let fit = segments("Fit", &["Smart", "Page", "Width", "Height"], 320.);
         let zoom = slider("Zoom", 48., 380., 118., 25., 500.);
-        let zoom_label = label("", 205., 383., 55., 11.);
+        let zoom_label = label("", 205., 383., 55., 11);
         let presets = [
             ("−", 12., 376., 36., 21),
             ("+", 165., 376., 36., 22),
@@ -183,9 +189,11 @@ impl Sidebar {
         .collect();
         let trim = check("Trim margins", 451.);
         let numbers = check("Page number", 480.);
+        label("Wide pages", 16., 509., 248., 13);
         let wide = segments("Wide pages", &["Keep", "Split", "Rotate"], 509.);
         let awake = check("Keep screen awake", 568.);
         Self {
+            labels,
             container,
             scroll,
             toggle,
@@ -206,6 +214,32 @@ impl Sidebar {
             awake,
         }
     }
+    pub fn apply_fonts(&self, fonts: &Fonts) {
+        for (field, size) in &self.labels {
+            let weight = if *size == 18 {
+                Weight::ExtraBold
+            } else {
+                Weight::Medium
+            };
+            field.setFont(Some(&fonts.get(weight, *size)));
+        }
+        self.mode.setFont(Some(&fonts.get(Weight::Medium, 12)));
+        for button in [&self.spacing, &self.trim, &self.numbers, &self.awake] {
+            button.setFont(Some(&fonts.get(Weight::Medium, 13)));
+        }
+        for button in self
+            .modes
+            .iter()
+            .chain(&self.presets)
+            .chain([&self.toggle, &self.close])
+        {
+            button.setFont(Some(&fonts.get(Weight::SemiBold, 12)));
+        }
+        for segment in [&self.direction, &self.fit, &self.wide] {
+            segment.setFont(Some(&fonts.get(Weight::SemiBold, 11)));
+        }
+    }
+
     pub fn bind(&self, reader: &Reader) {
         let bind = |c: &NSControl, action| unsafe {
             c.setTarget(Some(reader));

@@ -1,5 +1,5 @@
 //! AppKit storage is independent of the executable name and bundle identifier.
-use crate::reader::layout::Preferences;
+use crate::{fonts::Typeface, reader::layout::Preferences, settings::Theme};
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -94,6 +94,10 @@ impl Storage {
         })
     }
 
+    pub fn cover_dir(&self) -> PathBuf {
+        self.settings.with_file_name("Covers")
+    }
+
     pub fn entries(&self) -> Result<Vec<Entry>> {
         let mut query = self.db.prepare(
             "SELECT d.id, d.path, coalesce(p.page,1), d.page_count,
@@ -158,6 +162,40 @@ impl Storage {
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(Settings::default()),
             Err(e) => Err(e.into()),
         }
+    }
+
+    pub fn typeface(&self) -> Result<Typeface> {
+        Ok(self
+            .settings()?
+            .extra
+            .remove("font")
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default())
+    }
+
+    pub fn save_typeface(&self, font: Typeface) -> Result<()> {
+        let mut settings = self.settings()?;
+        settings
+            .extra
+            .insert("font".into(), serde_json::to_value(font)?);
+        self.write_settings(&settings)
+    }
+
+    pub fn theme(&self) -> Result<Theme> {
+        Ok(self
+            .settings()?
+            .extra
+            .remove("theme")
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default())
+    }
+
+    pub fn save_theme(&self, theme: Theme) -> Result<()> {
+        let mut settings = self.settings()?;
+        settings
+            .extra
+            .insert("theme".into(), serde_json::to_value(theme)?);
+        self.write_settings(&settings)
     }
 
     pub fn frame(&self) -> Result<Option<Frame>> {
@@ -322,11 +360,17 @@ impl Storage {
         let folder = tmp.path().join("Örnek Kitaplar");
         fs::create_dir(&folder)?;
         let last = folder.join("Sample document.pdf");
+        assert_eq!(store.theme()?, Theme::System);
+        assert_eq!(store.typeface()?, Typeface::Manrope);
+        store.save_typeface(Typeface::System)?;
+        store.save_theme(Theme::Light)?;
         store.save_last_document(&last)?;
         store.save_reader(prefs)?;
         store.save_frame(frame)?;
         assert_eq!(store.settings()?.extra["reader"]["extra"], 5);
         assert_eq!(store.settings()?.extra["future"], true);
+        assert_eq!(Self::open(&root)?.theme()?, Theme::Light);
+        assert_eq!(Self::open(&root)?.typeface()?, Typeface::System);
         let path = Path::new("/library/document.pdf");
         store.open_document(path, 5)?.save(4)?;
         drop(store);
@@ -391,6 +435,8 @@ impl Storage {
         assert_eq!(saved.extra["reader"]["extra"], 7);
         fs::write(&store.settings, "{invalid")?;
         assert!(store.save_frame(frame).is_err());
+        assert!(store.save_theme(Theme::Dark).is_err());
+        assert!(store.save_typeface(Typeface::System).is_err());
         assert!(store.save_reader(prefs).is_err());
         assert!(store.save_last_document(&last).is_err());
         assert_eq!(fs::read_to_string(&store.settings)?, "{invalid");

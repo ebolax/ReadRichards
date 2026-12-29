@@ -19,7 +19,9 @@ use objc2_foundation::{
 };
 use objc2_uniform_type_identifiers::UTTypePDF;
 
+mod fonts;
 mod library;
+mod settings;
 mod storage;
 use storage::Storage;
 mod menu;
@@ -35,9 +37,12 @@ enum LibraryPolicy {
 
 struct State {
     storage: Rc<Storage>,
+    fonts: fonts::Fonts,
     window: OnceCell<Retained<NSWindow>>,
+    settings: OnceCell<settings::SettingsWindow>,
     reader: RefCell<Option<Retained<Reader>>>,
     library: RefCell<Option<library::Library>>,
+    covers: RefCell<library::Covers>,
     pending: RefCell<Option<(Retained<NSURL>, LibraryPolicy)>>,
 }
 
@@ -52,6 +57,13 @@ define_class!(
     unsafe impl NSObjectProtocol for Delegate {}
 
     unsafe impl NSWindowDelegate for Delegate {
+        #[unsafe(method(windowWillClose:))]
+        fn closing_main_window(&self, _: &NSNotification) {
+            if let Some(settings) = self.ivars().settings.get() {
+                settings.panel.orderOut(None);
+            }
+        }
+
         #[unsafe(method(windowDidResignKey:))]
         fn resigned(&self, _: &NSNotification) {
             if let Some(reader) = self.ivars().reader.borrow().as_ref() {
@@ -89,6 +101,7 @@ define_class!(
         fn launched(&self, _: &NSNotification) {
             let mtm = self.mtm();
             let app = NSApplication::sharedApplication(mtm);
+            self.ivars().storage.theme().unwrap_or_default().apply(&app);
             menu::install(&app, self, None);
             let window = self.ivars().window.get_or_init(|| window::create(self));
             self.show_library();
@@ -120,8 +133,30 @@ define_class!(
     }
 
     impl Delegate {
+        #[unsafe(method(showSettings:))]
+        fn show_settings(&self, _: &AnyObject) {
+            self.ivars().settings.get_or_init(|| settings::create(self))
+                .panel.makeKeyAndOrderFront(None);
+        }
+
+        #[unsafe(method(changeInterfaceFont:))]
+        fn change_interface_font(&self, sender: &objc2_app_kit::NSPopUpButton) {
+            settings::change_font(self, sender);
+        }
+
+        #[unsafe(method(changeTheme:))]
+        fn change_theme(&self, sender: &objc2_app_kit::NSSegmentedControl) {
+            settings::change_theme(self, sender);
+        }
+
         #[unsafe(method(returnToLibrary:))]
         fn return_to_library(&self, _: &AnyObject) {
+            if let Some(settings) = self.ivars().settings.get()
+                && settings.panel.isKeyWindow()
+            {
+                settings.panel.performClose(None);
+                return;
+            }
             if let Some(reader)=self.ivars().reader.take() {
                 reader.detach();
                 menu::install(&NSApplication::sharedApplication(self.mtm()),self,None);
@@ -175,8 +210,11 @@ define_class!(
 impl Delegate {
     fn new(mtm: MainThreadMarker, storage: Storage) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(State {
+            fonts: fonts::Fonts::new(storage.typeface().unwrap_or_default()),
+            covers: RefCell::new(library::Covers::new(storage.cover_dir())),
             storage: Rc::new(storage),
             window: OnceCell::new(),
+            settings: OnceCell::new(),
             reader: RefCell::default(),
             library: RefCell::default(),
             pending: RefCell::default(),
@@ -235,6 +273,7 @@ impl Delegate {
                 return false;
             }
         };
+        reader.apply_fonts(&self.ivars().fonts);
         self.ivars().library.take();
         if let Some(old) = self.ivars().reader.replace(Some(reader.clone())) {
             old.detach();

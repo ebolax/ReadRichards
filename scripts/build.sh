@@ -16,6 +16,10 @@ contents="$app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources"
 install -m 755 "target/$target/release/readrichards" "$contents/MacOS/ReadRichards"
 cp LICENSE "$contents/Resources/LICENSE"
+cp assets/Font-Notices.txt "$contents/Resources/"
+for family in Manrope Inter PlusJakartaSans DMSans Outfit; do
+  cp "assets/$family/OFL.txt" "$contents/Resources/$family-OFL.txt"
+done
 iconset="$stage/ReadRichards.iconset"
 mkdir "$iconset"
 for size in 16 32 128 256 512; do

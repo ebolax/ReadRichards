@@ -1,0 +1,23 @@
+ReadRichards interface fonts
+
+The executable embeds the following unmodified variable fonts under the
+SIL Open Font License 1.1. Each accompanying OFL text retains its original
+copyright notice. The notices below are from the font files themselves.
+
+Manrope (Manrope-OFL.txt)
+Copyright 2019 The Manrope Project Authors (https://github.com/googlefonts/manrope)
+
+Inter (Inter-OFL.txt)
+Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+
+Plus Jakarta Sans (PlusJakartaSans-OFL.txt)
+Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)
+
+DM Sans (DMSans-OFL.txt)
+Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)
+
+Outfit (Outfit-OFL.txt)
+Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)
+
+System and SF Pro Rounded are provided by macOS. No Apple font files are
+included in this distribution.

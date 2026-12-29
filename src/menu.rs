@@ -48,6 +48,8 @@ pub(super) fn install(app: &NSApplication, delegate: &Delegate, reader: Option<&
         None,
     );
     main.addItem(&NSMenuItem::separatorItem(app.mtm()));
+    action(&main, "Settings…", ",", sel!(showSettings:), Some(delegate));
+    main.addItem(&NSMenuItem::separatorItem(app.mtm()));
     action(&main, "Hide ReadRichards", "h", sel!(hide:), None);
     action(&main, "Quit ReadRichards", "q", sel!(terminate:), None);
 

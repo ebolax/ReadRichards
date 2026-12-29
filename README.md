@@ -10,7 +10,7 @@
 
 ReadRichards is a native PDF reader for Apple Silicon Macs running macOS 14 Sonoma or later. It uses Rust, AppKit and PDFKit. Browse a local collection, resume a book or open a PDF for a single reading session. Files stay in their original locations.
 
-[Getting started](#getting-started) · [Library](#library) · [Reader](#reader) · [Keyboard and mouse](#keyboard-and-mouse) · [Build and run](#build-and-run) · [Diagnostics](#diagnostics) · [Local packaging](#local-packaging)
+[Getting started](#getting-started) · [Appearance](#appearance) · [Library](#library) · [Reader](#reader) · [Keyboard and mouse](#keyboard-and-mouse) · [Build and run](#build-and-run) · [Diagnostics](#diagnostics) · [Local packaging](#local-packaging)
 
 ## Getting started
 
@@ -34,6 +34,14 @@ For an unlisted PDF, the Reader toolbar shows **＋ Add to Library** beside the 
 
 Both file pickers start in the folder of the last successfully opened document when that folder still exists. This works across restarts, including after opening an unlisted PDF. Adding files alone leaves the remembered folder unchanged. Cancelling the picker or failing to open a replacement keeps the current document and the last successful path.
 
+## Appearance
+
+Choose **ReadRichards → Settings…** or press **⌘,** from Library or Reader. In **Appearance**, choose **System** (the default) to follow your Mac, or select **Light** or **Dark** to keep ReadRichards in that appearance. The change applies immediately and persists across launches. PDF page colors stay unchanged.
+
+The **Interface Font** menu offers **System**, **SF Pro Rounded**, **Manrope** (the default), **Inter**, **Plus Jakarta Sans**, **DM Sans** and **Outfit**. No separate font installation is required. The choice updates Library, Reader controls and Settings immediately. PDF text, the macOS menu bar and window titles keep their own fonts.
+
+For example, choose **Light** while reading a PDF, close Settings with **⌘W** and press **Esc**. Library now uses the light appearance too. Reader Settings still controls page layout, zoom and other reading preferences.
+
 ## Library
 
 ### Browse and search
@@ -48,7 +56,7 @@ Both file pickers start in the folder of the last successfully opened document w
 
 **Search your library** filters the current collection by filename or path as you type. Matching ignores case. Switching collections clears the query. To search the text inside a PDF, open it and press ⌘F.
 
-The grid shows up to 12 documents at a time. Use **Previous** and **Next** for larger collections. ReadRichards loads first-page covers on demand. Cards show page counts, unread or favorite indicators and progress. Select a cover to inspect the document. A wide window shows the details panel on the right with the last opening time and file location. Smaller windows put the selected document and its actions above the grid. At narrow widths, the collection buttons move into a row.
+The grid shows up to 12 documents at a time. Use **Previous** and **Next** for larger collections. ReadRichards generates first-page covers on demand. After reading a book, press Esc to see cached covers immediately. Later launches reuse saved thumbnails for unchanged PDFs. New or changed files still need a first render. Cards show page counts, unread or favorite indicators and progress. Select a cover to inspect the document. A wide window shows the details panel on the right with the last opening time and file location. Smaller windows put the selected document and its actions above the grid. At narrow widths, the collection buttons move into a row.
 
 ### Manage documents
 
@@ -57,9 +65,9 @@ Use the details panel or right-click a cover, title or page-count label. **The c
 | Action | Result |
 | --- | --- |
 | **Open in Reader** | Opens the document at its saved page. |
-| **Add to Favorites** / **Remove from Favorites** | Toggles the favorite mark. The panel uses **Favorite** and **♥ Favorited**. |
+| **Add to Favorites** / **Remove from Favorites** | Toggles the favorite mark. The panel shows an outline heart for **Favorite** and a filled heart for **Favorited**. |
 | **Hide** / **Unhide** | Moves the entry into or out of Hidden. Progress and favorite status survive. |
-| **Reveal in Finder** | Shows the original PDF in Finder. The panel calls this **Reveal**. |
+| **Reveal in Finder** | Shows the original PDF in Finder. The compact layout shortens the label to **Reveal**. |
 | **Remove from Library…** | Asks for confirmation and shows the full path. Confirming clears the entry, progress and flags. **The PDF stays on disk.** |
 
 Choose **Hide** to keep a book and its reading position out of the other collections. Choose **Remove from Library…** to forget the entry. Cancelling removal leaves everything intact. Adding a removed PDF again creates an unread entry.
@@ -72,7 +80,7 @@ Choose **Hide** to keep a book and its reading position out of the other collect
 
 ## Reader
 
-Press **Esc**, use **Back to Library (Esc)** at the top left or choose **File → Back to Library** (⎋). Narrow windows show a back arrow and **Esc**. Closing the window with ⌘W quits the app. Use Esc to keep the Library open.
+Press **Esc**, use **Back to Library (Esc)** at the top left or choose **File → Back to Library** (⎋). Narrow windows show a back arrow and **Esc**. Closing the main window with ⌘W quits the app. Use Esc to keep the Library open.
 
 Use the bottom slider or enter a page number to jump directly to a page. The toolbar buttons and navigation keys move one step in the current layout. Choose a mode in the toolbar or open **Reader Settings** on the right.
 
@@ -133,7 +141,8 @@ PDFKit can use Apple’s built-in Live Text on demand for text in PDF images. Fo
 
 Cargo launches, direct executable launches and the packaged app share `~/Library/Application Support/org.ebolax.readrichards/` for the current macOS account.
 
-- **`settings.json`** stores the normal window frame in points, global preferences under `reader` and the last successfully opened path under `last_document`. Updates preserve unknown keys and replace the file atomically. Invalid JSON is left untouched. Older Webtoon preferences load as Continuous with Page gap off.
+- **`settings.json`** stores the normal window frame in points, the appearance under `theme`, the interface font under `font`, global reading preferences under `reader` and the last successfully opened path under `last_document`. Updates preserve unknown keys and replace the file atomically. Invalid JSON is left untouched. Older Webtoon preferences load as Continuous with Page gap off.
+- **`Covers/`** holds up to 128 first-page thumbnails, including covers of hidden books. The app also keeps up to 36 recently used covers in memory. Removing a book clears its cached cover. You can delete this folder while the app is closed to regenerate thumbnails on demand.
 - **`library.sqlite3`** stores paths, page counts and last-opened times in `documents`. The first successful Reader open of a listed PDF creates its `reading_progress` row. Progress stores a one-based page number. The `library_flags` table holds favorite and hidden status. Existing reading history appears in the Library automatically.
 
 The Library stores references to the original files. Removing a Library entry does not clear the last successful picker location. Opening an unlisted PDF from Finder or with ⌘O still updates that location and uses the same global Reader Settings.
@@ -189,7 +198,7 @@ The script checks that the package versions in `Cargo.toml` and `Cargo.lock` agr
 - `readrichards-0.2.4-macos-aarch64.dmg` with an Applications shortcut
 - `readrichards-0.2.4-macos-aarch64.zip` containing the app bundle
 
-The script installs `target/aarch64-apple-darwin/release/readrichards` as `ReadRichards.app/Contents/MacOS/ReadRichards`, converts the [app icon](assets/ReadRichards.png) to ICNS and includes the MIT license. The bundle identifier remains `app.readrichards.reader.appkit`.
+The script installs `target/aarch64-apple-darwin/release/readrichards` as `ReadRichards.app/Contents/MacOS/ReadRichards`, converts the [app icon](assets/ReadRichards.png) to ICNS and includes the MIT license, font notices and all five font licenses. The bundle identifier remains `app.readrichards.reader.appkit`.
 
 The script verifies the ad hoc signature, ARM64 architecture, ZIP and DMG. Notarization and publication are separate steps.
 
@@ -213,3 +222,17 @@ Stop builds before pruning. Without arguments, the cache script deletes older co
 ## License
 
 ReadRichards is maintained by ebolax and distributed under the [MIT License](LICENSE). The app includes a copy at `ReadRichards.app/Contents/Resources/LICENSE`.
+
+### Interface font licenses
+
+ReadRichards embeds five unmodified variable fonts from Google Fonts under the SIL Open Font License 1.1. The fonts retain their own licenses. macOS supplies System and SF Pro Rounded through AppKit. The app redistributes no Apple font files.
+
+| Family | Source | License included in Resources |
+| --- | --- | --- |
+| Manrope | [Google Fonts](https://github.com/google/fonts/tree/main/ofl/manrope) | [Manrope-OFL.txt](assets/Manrope/OFL.txt) |
+| Inter | [Google Fonts](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/inter) | [Inter-OFL.txt](assets/Inter/OFL.txt) |
+| Plus Jakarta Sans | [Google Fonts](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/plusjakartasans) | [PlusJakartaSans-OFL.txt](assets/PlusJakartaSans/OFL.txt) |
+| DM Sans | [Google Fonts](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/dmsans) | [DMSans-OFL.txt](assets/DMSans/OFL.txt) |
+| Outfit | [Google Fonts](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/outfit) | [Outfit-OFL.txt](assets/Outfit/OFL.txt) |
+
+The packaging script copies [Font-Notices.txt](assets/Font-Notices.txt) and all five original license texts into `ReadRichards.app/Contents/Resources/`. The notices preserve the copyright statements from the TTF metadata, including the dates that differ from the Inter and Manrope license files. When distributing a standalone executable, include these six files alongside the MIT license.
