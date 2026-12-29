@@ -4,16 +4,77 @@
 
 ReadRichards is a native document and comic book reader for **Apple Silicon Macs running macOS 14 Sonoma or later**. Open a local file for a single session or add it to your Library to pick up where you left off. Your files stay in their original locations.
 
-The interface is available in **English, Turkish, German, Spanish, and French**. You can read **PDF, DOC, DOCX, RTF, and TXT** documents and open **CBZ, CBR, and CB7** comic book archives without unpacking them.
-
 <a href="https://buymeacoffee.com/ebolax" target="_blank">
-  <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png"
-       alt="Buy Me A Coffee"
-       height="45">
+  <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="45">
 </a>
 <p></p>
 
-[Getting started](#getting-started) · [Supported formats](#supported-formats) · [Library](#library) · [Reading modes](#reading-modes) · [Keyboard and mouse](#keyboard-and-mouse) · [Appearance and language](#appearance-and-language) · [Build and run](#build-and-run)
+[Features](#features) · [Install with Homebrew](#install-with-homebrew) · [First launch and Gatekeeper](#first-launch-and-gatekeeper) · [Getting started](#getting-started) · [Supported formats](#supported-formats) · [Library](#library) · [Reading modes](#reading-modes) · [Keyboard and mouse](#keyboard-and-mouse) · [Appearance and language](#appearance-and-language) · [Build and run](#build-and-run)
+
+## Features
+
+- **Eight file formats** — Read PDF, DOC, DOCX, RTF and TXT documents, or open CBZ, CBR and CB7 comics without unpacking them.
+- **Personal library** — Browse covers, search by filename or path, mark favorites and hide books from the main collection.
+- **Automatic resume** — Return to the last page you read in each Library book, even after restarting the app.
+- **Four reading modes** — View single pages or two-page spreads, or scroll continuously up and down or side to side.
+- **Manga and wide pages** — Read right to left, remove gaps between pages and split or rotate wide artwork.
+- **Text search and selection** — Find and select text in PDFs, Word documents, RTF and TXT files. Apple’s Live Text can also recognize text in some scanned PDFs.
+- **Reading controls** — Turn pages with the keyboard, pan and zoom with the mouse, or fit pages to the window.
+- **Appearance and language** — Choose a light or dark theme, change the interface font and switch between English, Turkish, German, Spanish and French.
+
+## Install with Homebrew
+
+ReadRichards is available through Homebrew for macOS on Apple Silicon.
+
+**Optional:** To [trust only the ReadRichards cask](https://docs.brew.sh/Tap-Trust)
+before installing it, run this command. You can skip this step because the install
+command below already grants the same trust.
+
+```bash
+brew tap ebolax/tap
+brew trust ebolax/tap
+brew install --cask readrichards
+```
+
+To install ReadRichards:
+
+```bash
+brew install --cask ebolax/tap/readrichards
+```
+
+To upgrade to the latest available release:
+
+```bash
+brew upgrade --cask ebolax/tap/readrichards
+```
+
+To uninstall:
+
+```bash
+brew uninstall --cask ebolax/tap/readrichards
+```
+
+## First launch and Gatekeeper
+
+The [packaging script](scripts/build.sh) signs `ReadRichards.app` with an ad hoc signature and skips Apple notarization. Gatekeeper may block the first launch of a downloaded copy.
+
+1. If you downloaded the DMG, open it and drag **ReadRichards** onto the **Applications** shortcut. For the ZIP, extract it and move `ReadRichards.app` to **Applications**. If you installed with Homebrew, skip this step.
+2. Open **ReadRichards** from **Applications** in Finder. If it opens, you're done.
+3. If macOS says it cannot verify the developer or check the app for malicious software, dismiss the alert. Continue only if you trust the source and are sure the app is intact.
+4. Go to **System Settings → Privacy & Security**. Under **Security**, find the notice for ReadRichards and click **Open Anyway**.
+5. Authenticate if prompted and confirm **Open**. macOS remembers the exception for this copy of ReadRichards.
+
+**If macOS says the app is damaged or will harm your Mac, stop.** Do not override that warning. See Apple’s [Safely open apps on your Mac](https://support.apple.com/en-us/102445) for guidance.
+
+### Terminal alternative
+
+For a trusted copy that triggered only the verification warning in step 3, you can remove the quarantine attribute from ReadRichards and its contents, then open the app again in Finder.
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/ReadRichards.app"
+```
+
+If you installed ReadRichards elsewhere, use the full path to `ReadRichards.app`. This command does not verify, sign or notarize the app.
 
 [![ReadRichards Library](screenshot3.png)](screenshot3.png)
 
