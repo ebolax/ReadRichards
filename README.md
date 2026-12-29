@@ -6,6 +6,13 @@ ReadRichards is a native document and comic book reader for **Apple Silicon Macs
 
 The interface is available in **English, Turkish, German, Spanish, and French**. You can read **PDF, DOC, DOCX, RTF, and TXT** documents and open **CBZ, CBR, and CB7** comic book archives without unpacking them.
 
+<a href="https://buymeacoffee.com/ebolax" target="_blank">
+  <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png"
+       alt="Buy Me A Coffee"
+       height="45">
+</a>
+<p></p>
+
 [Getting started](#getting-started) · [Supported formats](#supported-formats) · [Library](#library) · [Reading modes](#reading-modes) · [Keyboard and mouse](#keyboard-and-mouse) · [Appearance and language](#appearance-and-language) · [Build and run](#build-and-run)
 
 [![ReadRichards Library](screenshot3.png)](screenshot3.png)

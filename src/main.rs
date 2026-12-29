@@ -75,6 +75,11 @@ define_class!(
         #[unsafe(method(windowDidMove:))]
         fn moved(&self, _: &NSNotification) { self.save_window(); }
 
+        #[unsafe(method(windowDidUpdate:))]
+        fn updated(&self, _: &NSNotification) {
+            self.sync_library_width();
+        }
+
         #[unsafe(method(windowDidResize:))]
         fn resized(&self, _: &NSNotification) {
             if let Some(reader) = self.ivars().reader.borrow().as_ref() {

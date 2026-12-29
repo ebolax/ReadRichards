@@ -1,6 +1,6 @@
 [package]
 name = "readrichards"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 rust-version = "1.101"
 description = "A native PDF, Word, text and comic book reader for Apple Silicon Macs"
@@ -8,7 +8,7 @@ authors = ["ebolax"]
 repository = "https://github.com/ebolax/ReadRichards"
 license = "MIT"
 publish = false
-exclude = ["/Koma-reference", "/artifacts"]
+exclude = ["/artifacts"]
 
 [dependencies]
 anyhow = "1.0"

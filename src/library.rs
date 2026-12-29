@@ -197,6 +197,18 @@ impl Delegate {
         self.refresh_library();
     }
 
+    // AppKit can reserve space for a scrollbar after Home's initial layout.
+    pub(super) fn sync_library_width(&self) {
+        if let Ok(mut state) = self.ivars().library.try_borrow_mut()
+            && let Some(lib) = state.as_mut()
+            && let Some(scroll) = &lib.scroll
+            && let Some(grid) = scroll.documentView()
+            && grid.bounds().size.width != scroll.contentSize().width
+        {
+            lib.render(self);
+        }
+    }
+
     pub(super) fn refresh_library(&self) {
         if let Ok(mut state) = self.ivars().library.try_borrow_mut()
             && let Some(lib) = state.as_mut()
@@ -362,7 +374,7 @@ fn context_menu(d: &Delegate, entry: &Entry) -> Retained<NSMenu> {
     menu
 }
 
-fn panel(parent: &NSView, frame: NSRect, color: &NSColor, radius: f64) {
+fn panel(parent: &NSView, frame: NSRect, color: &NSColor, radius: f64) -> Retained<NSBox> {
     let view = NSBox::initWithFrame(NSBox::alloc(parent.mtm()), frame);
     view.setBoxType(NSBoxType::Custom);
     view.setTitlePosition(NSTitlePosition::NoTitle);
@@ -370,6 +382,7 @@ fn panel(parent: &NSView, frame: NSRect, color: &NSColor, radius: f64) {
     view.setCornerRadius(radius);
     view.setFillColor(color);
     parent.addSubview(&view);
+    view
 }
 
 fn label(
@@ -964,17 +977,18 @@ impl Library {
         for (n, &i) in page.iter().enumerate() {
             let x = 14. + (n % columns) as f64 * step;
             let bottom = y - 234. - (n / columns) as f64 * 232.;
-            let fill = if Some(self.entries[i].id) == self.selected {
-                NSColor::controlAccentColor().colorWithAlphaComponent(0.14)
-            } else {
-                NSColor::windowBackgroundColor()
-            };
-            panel(
+            let card = panel(
                 grid,
-                rect(x + 5., bottom + 51., step - 10., 170.),
-                &fill,
+                rect(x + 5., bottom + 49., step - 10., 172.),
+                &NSColor::windowBackgroundColor(),
                 8.,
             );
+            if Some(self.entries[i].id) == self.selected {
+                let color = NSColor::controlAccentColor();
+                card.setFillColor(&color.colorWithAlphaComponent(0.14));
+                card.setBorderColor(&color);
+                card.setBorderWidth(1.5);
+            }
             let menu = self.cover(grid, d, rect(x + 10., bottom + 57., step - 20., 158.), i);
             let item = &self.entries[i];
             progress(grid, x + 9., bottom + 51., step - 18., item);
@@ -1418,13 +1432,28 @@ fn check_inspector(d: &Delegate, id: isize, size: NSSize) {
 pub(super) fn check_paging(d: &Delegate) {
     let w = d.ivars().window.get().unwrap();
     // A first selection must not change the width or position of any card.
-    for size in [NSSize::new(1920., 964.), NSSize::new(960., 540.)] {
+    for size in [
+        NSSize::new(1469., 813.),
+        NSSize::new(1920., 964.),
+        NSSize::new(960., 540.),
+    ] {
         w.setContentSize(size);
         d.show_library();
+        let current_scroll = || {
+            let state = d.ivars().library.borrow();
+            state.as_ref().unwrap().scroll.clone().unwrap()
+        };
+        if size.width == 1469. {
+            // Simulate an initial grid measured before the 17-point scroller gutter.
+            let grid = current_scroll().documentView().unwrap();
+            let mut stale = grid.frame().size;
+            stale.width += 17.;
+            grid.setFrameSize(stale);
+            w.update();
+        }
         let layout = || {
             w.display();
-            let state = d.ivars().library.borrow();
-            let scroll = state.as_ref().unwrap().scroll.as_ref().unwrap();
+            let scroll = current_scroll();
             let grid = scroll.documentView().unwrap();
             let frames: Vec<_> = grid
                 .subviews()
@@ -1456,6 +1485,17 @@ pub(super) fn check_paging(d: &Delegate) {
         assert_eq!(after.width, visible.width);
         assert_eq!(grid, after);
         assert_eq!(frames, selected_frames);
+        {
+            let cards = current_scroll().documentView().unwrap().subviews().to_vec();
+            let outlined: Vec<_> = cards
+                .iter()
+                .filter_map(|view| view.downcast_ref::<NSBox>())
+                .filter(|panel| panel.borderWidth() > 0.)
+                .collect();
+            assert_eq!(outlined.len(), 1);
+            assert_eq!(outlined[0].frame().mid().x, cover.frame().mid().x);
+            assert!((outlined[0].frame().mid().y - cover.frame().mid().y).abs() < 2.);
+        }
         check_inspector(d, id, size);
 
         // Test the Library grid without the separate Home feature.
@@ -1466,7 +1506,7 @@ pub(super) fn check_paging(d: &Delegate) {
         d.handle_library_action(SEARCH, None);
         let (grid, viewport, cards) = layout();
         assert_eq!(cards.len(), 24);
-        assert_eq!(grid.height > viewport.height, size.width == 960.);
+        assert_eq!(grid.height > viewport.height, size.width < 1920.);
         assert!(root.viewWithTag(PREV).is_none() && root.viewWithTag(NEXT).is_none());
 
         search.setStringValue(ns_string!("Unavailable"));
