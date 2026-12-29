@@ -1,6 +1,6 @@
 [package]
 name = "readrichards"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 rust-version = "1.101"
 description = "A native PDF reader for Apple Silicon Macs"
@@ -21,7 +21,7 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 objc2-core-text = { version = "0.3.2", default-features = false, features = ["CTFontManager", "CTFontDescriptor"] }
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["CGPDFDictionary", "CGPDFDocument"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
-    "std", "NSProcessInfo", "NSArray", "NSGeometry", "NSRunLoop", "NSDate", "NSNotification", "NSObject", "NSString", "NSURL",
+    "std", "NSLocale", "NSProcessInfo", "NSArray", "NSGeometry", "NSRunLoop", "NSDate", "NSNotification", "NSObject", "NSString", "NSURL",
 ] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "std", "NSAppearance", "NSBezierPath", "NSTrackingArea", "NSBox", "NSParagraphStyle", "NSWorkspace", "NSCursor", "NSEvent", "NSScrollView", "NSClipView", "NSSlider", "NSPopUpButton", "NSSegmentedControl", "NSAlert", "NSApplication", "NSButton", "NSButtonCell", "NSCell", "NSColor", "NSControl",

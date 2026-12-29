@@ -15,8 +15,8 @@ use std::{
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Typeface {
-    System,
     #[default]
+    System,
     Manrope,
     Inter,
     #[serde(rename = "plus-jakarta-sans")]

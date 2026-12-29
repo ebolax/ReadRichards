@@ -15,6 +15,39 @@ fn wait_for(ready: impl Fn() -> bool) {
 }
 
 impl Reader {
+    pub(crate) fn check_language_controls(&self) {
+        let c = &self.ivars().controls;
+        assert_eq!(self.page(), 2);
+        assert_eq!(c.add.title(), ns("library.add"));
+        assert_eq!(c.search.placeholderString().unwrap(), ns("reader.search"));
+        assert_eq!(
+            c.sidebar.mode.titleOfSelectedItem().unwrap(),
+            ns("reader.continuous")
+        );
+        for width in [560., 740., 890.] {
+            c.resize_header(width);
+            assert_eq!(
+                c.home.title(),
+                ns(if width < 890. {
+                    "reader.escape"
+                } else {
+                    "reader.back"
+                })
+            );
+            assert!(c.search.frame().size.width >= 50.);
+        }
+        c.resize_header(
+            c.home
+                .window()
+                .unwrap()
+                .contentView()
+                .unwrap()
+                .bounds()
+                .size
+                .width,
+        );
+    }
+
     pub(crate) fn check_unlisted(&self) {
         self.check_reset(1);
         assert!(self.ivars().progress.get().is_none());
@@ -522,5 +555,51 @@ impl Reader {
         self.go(1);
         self.configure(original);
         self.save_preferences();
+    }
+    pub(crate) fn check_mixed_fit(&self) {
+        let s = self.ivars();
+        let view = s.document.view().downcast_ref::<PDFView>().unwrap();
+        self.toggle_settings(sel!(toggleSettings:), self);
+        let check_fit = || {
+            NSRunLoop::currentRunLoop().runUntilDate(&NSDate::dateWithTimeIntervalSinceNow(0.01));
+            // SAFETY: The test document is attached to the main-thread PDFView.
+            unsafe {
+                let doc = view.documentView().unwrap();
+                let scroll = doc.enclosingScrollView().unwrap();
+                let size = doc.frame().size;
+                let viewport = scroll.bounds().size;
+                let expected = (viewport.width / size.width).min(viewport.height / size.height);
+                assert!(view.scaleFactor() * size.width <= viewport.width);
+                assert!(view.scaleFactor() * size.height <= viewport.height);
+                assert_eq!(scroll.contentSize(), viewport);
+                let visible = doc.visibleRect().size;
+                assert!(visible.width >= size.width - 0.01 && visible.height >= size.height - 0.01);
+                assert!((view.scaleFactor() - expected).abs() < 0.0001);
+                view.scaleFactor()
+            }
+        };
+        for mode in [Mode::Single, Mode::Spreads] {
+            for fit in [layout::Fit::Page, layout::Fit::Smart] {
+                let prefs = Preferences {
+                    mode,
+                    fit,
+                    spacing: mode == Mode::Spreads,
+                    ..Default::default()
+                };
+                self.configure(Preferences { zoom: 200, ..prefs });
+                self.go(1);
+                self.configure(prefs);
+                check_fit();
+                for page in [2, 3, 2, 1] {
+                    self.turn(page > self.page());
+                    assert_eq!(self.page(), page);
+                    let scale = check_fit();
+                    for _ in 0..2 {
+                        self.configure(prefs);
+                        assert_eq!(check_fit(), scale);
+                    }
+                }
+            }
+        }
     }
 }

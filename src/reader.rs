@@ -1,3 +1,4 @@
+use crate::i18n::{ns, pages, t};
 use crate::storage::{Progress, Storage};
 use crate::window::rect;
 use objc2::runtime::ProtocolObject;
@@ -61,7 +62,7 @@ define_class!(
                 }
                 Err(error) => {
                     let alert = objc2_app_kit::NSAlert::new(self.mtm());
-                    alert.setMessageText(ns_string!("Could not add this PDF to Library"));
+                    alert.setMessageText(&ns("reader.addError"));
                     alert.setInformativeText(&NSString::from_str(&format!("{error:#}")));
                     alert.runModal();
                 }
@@ -167,6 +168,18 @@ define_class!(
 );
 
 impl Reader {
+    pub(super) fn localize(&self, window: &NSWindow) {
+        let s = self.ivars();
+        let count = s.document.page_count();
+        window.setSubtitle(&NSString::from_str(&pages(count)));
+        s.controls.localize(count);
+        s.controls
+            .resize_header(window.contentView().unwrap().bounds().size.width);
+        s.controls.set_direction(self.rtl());
+        s.controls.sidebar.sync(s.prefs.get(), s.document.rtl());
+        self.update_results();
+    }
+
     pub(super) fn apply_fonts(&self, fonts: &crate::fonts::Fonts) {
         self.ivars().controls.apply_fonts(fonts);
     }
@@ -223,8 +236,7 @@ impl Reader {
         if let Some(name) = url.lastPathComponent() {
             window.setTitle(&name);
         }
-        let unit = if count == 1 { "page" } else { "pages" };
-        window.setSubtitle(&NSString::from_str(&format!("{count} {unit}")));
+        window.setSubtitle(&NSString::from_str(&pages(count)));
         reader.configure(Preferences::default());
         reader.update_results();
         reader.focus_document();
@@ -242,11 +254,11 @@ impl Reader {
             .ivars()
             .path
             .as_deref()
-            .ok_or_else(|| anyhow::anyhow!("Expected a file URL"))?;
+            .ok_or_else(|| anyhow::anyhow!(t("error.url")))?;
         let s = self.ivars();
         s.storage
             .set(storage.clone())
-            .map_err(|_| anyhow::anyhow!("Already tracking this document"))?;
+            .map_err(|_| anyhow::anyhow!(t("error.tracking")))?;
         if let Err(error) = storage.save_last_document(path) {
             eprintln!("Could not save the last document path: {error:#}");
         }
@@ -265,7 +277,7 @@ impl Reader {
         }
         s.progress
             .set(progress)
-            .map_err(|_| anyhow::anyhow!("Already tracking this document"))
+            .map_err(|_| anyhow::anyhow!(t("error.tracking")))
     }
 
     pub(super) fn detach(&self) {
@@ -291,7 +303,7 @@ impl Reader {
             *activity = Some(
                 NSProcessInfo::processInfo().beginActivityWithOptions_reason(
                     NSActivityOptions::IdleDisplaySleepDisabled,
-                    ns_string!("Reading a document"),
+                    &ns("reader.activity"),
                 ),
             );
         } else if !enabled && let Some(token) = activity.take() {
@@ -582,8 +594,8 @@ impl Reader {
         let count = s.document.match_count();
         let label = match count {
             _ if s.query.borrow().is_empty() => String::new(),
-            0 if s.document.searching() => "Searching…".into(),
-            0 => "No matches".into(),
+            0 if s.document.searching() => t("reader.searching").into(),
+            0 => t("reader.noMatches").into(),
             _ => format!(
                 "{} / {count}{}",
                 s.index.get().unwrap_or(0) + 1,

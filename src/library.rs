@@ -1,5 +1,6 @@
 //! Native library browser. The reader and library share the main window.
 use crate::fonts::Weight;
+use crate::i18n::{ns, pages, t, text};
 use crate::{Delegate, reader::load_pdf, storage::Entry, window::rect};
 use objc2::{DefinedClass, MainThreadOnly, rc::Retained, sel};
 use objc2_app_kit::*;
@@ -11,7 +12,13 @@ mod buttons;
 mod covers;
 pub(crate) use covers::Covers;
 
-const SHELVES: [&str; 5] = ["Home", "Library", "Continue", "Favorites", "Hidden"];
+const SHELVES: [&str; 5] = [
+    "library.home",
+    "library.title",
+    "library.continue",
+    "library.favorites",
+    "library.hidden",
+];
 const OPEN: isize = -16;
 const ADD: isize = -15;
 const SEARCH: isize = -1;
@@ -31,7 +38,7 @@ impl Entry {
         self.path
             .file_stem()
             .and_then(|s| s.to_str())
-            .unwrap_or("Document")
+            .unwrap_or(t("library.document"))
     }
     fn started(&self) -> bool {
         self.page > 1 && self.page < self.pages
@@ -47,13 +54,18 @@ impl Entry {
     }
     fn progress(&self) -> String {
         if self.last_opened.is_none() {
-            return format!("Unread   ·   {} pages", self.pages);
+            return text("library.unread", &[("pages", pages(self.pages))]);
         }
-        format!(
-            "Page {} of {}   ·   {:.0}%",
-            self.page,
-            self.pages,
-            100. * self.page as f64 / self.pages as f64
+        text(
+            "library.progress",
+            &[
+                ("page", self.page.to_string()),
+                ("total", self.pages.to_string()),
+                (
+                    "percent",
+                    format!("{:.0}", 100. * self.page as f64 / self.pages as f64),
+                ),
+            ],
         )
     }
 }
@@ -79,16 +91,23 @@ impl Delegate {
             Ok((added, failed)) if !failed.is_empty() || added == 0 => {
                 let alert = NSAlert::new(self.mtm());
                 if failed.is_empty() {
-                    alert.setMessageText(ns_string!("Already in Library"));
-                    alert.setInformativeText(ns_string!("The selected documents are already in your library. Check Hidden if you cannot see them."));
+                    alert.setMessageText(&ns("library.duplicate"));
+                    alert.setInformativeText(&ns("library.duplicateHint"));
                 } else {
-                    alert.setMessageText(&NSString::from_str(&format!(
-                        "Added {added} · Could not add {}",
-                        failed.len()
+                    alert.setMessageText(&NSString::from_str(&text(
+                        "library.added",
+                        &[
+                            ("added", added.to_string()),
+                            ("failed", failed.len().to_string()),
+                        ],
                     )));
                     let mut details = failed[..failed.len().min(5)].join("\n");
                     if failed.len() > 5 {
-                        details.push_str(&format!("\n…and {} more.", failed.len() - 5));
+                        details.push('\n');
+                        details.push_str(&text(
+                            "library.more",
+                            &[("count", (failed.len() - 5).to_string())],
+                        ));
                     }
                     alert.setInformativeText(&NSString::from_str(&details));
                 }
@@ -105,7 +124,7 @@ impl Delegate {
             // Release PDFKit's temporary objects before processing the next file.
             objc2::rc::autoreleasepool(|_| {
                 let Some(path) = url.to_file_path() else {
-                    failed.push("Choose a local PDF file.".to_owned());
+                    failed.push(t("error.local").to_owned());
                     return;
                 };
                 match load_pdf(&url) {
@@ -136,14 +155,14 @@ impl Delegate {
         let w = self.ivars().window.get().unwrap();
         w.setRepresentedURL(None);
         w.setTitle(ns_string!("ReadRichards"));
-        w.setSubtitle(ns_string!("Library"));
+
         let root =
             NSView::initWithFrame(NSView::alloc(self.mtm()), w.contentView().unwrap().bounds());
         let body = NSView::initWithFrame(NSView::alloc(self.mtm()), root.bounds());
         root.addSubview(&body);
         let search =
             NSSearchField::initWithFrame(NSSearchField::alloc(self.mtm()), rect(0., 0., 240., 26.));
-        search.setPlaceholderString(Some(ns_string!("Search your library")));
+
         search.setSendsSearchStringImmediately(true);
         search.setTag(SEARCH);
         // SAFETY: The delegate owns the window and implements libraryAction:.
@@ -253,23 +272,23 @@ impl Delegate {
 
     fn library_error(&self, error: anyhow::Error) {
         let alert = NSAlert::new(self.mtm());
-        alert.setMessageText(ns_string!("Could not update library"));
+        alert.setMessageText(&ns("library.updateError"));
         alert.setInformativeText(&NSString::from_str(&error.to_string()));
         alert.runModal();
     }
 
     fn confirm_removal(&self, id: i64, path: &std::path::Path) {
         let alert = NSAlert::new(self.mtm());
-        alert.setMessageText(ns_string!("Remove from Library?"));
-        alert.setInformativeText(&NSString::from_str(&format!(
-            "{}\n\nThe PDF will stay on disk. Its reading progress, favorite and hidden status will be cleared.",
-            path.display()
+        alert.setMessageText(&ns("library.removePrompt"));
+        alert.setInformativeText(&NSString::from_str(&text(
+            "library.removeHint",
+            &[("path", path.display().to_string())],
         )));
         alert
-            .addButtonWithTitle(ns_string!("Cancel"))
+            .addButtonWithTitle(&ns("dialog.cancel"))
             .setKeyEquivalent(ns_string!("\r"));
         alert
-            .addButtonWithTitle(ns_string!("Remove from Library"))
+            .addButtonWithTitle(&ns("library.removeConfirm"))
             .setHasDestructiveAction(true);
         if alert.runModal() == NSAlertSecondButtonReturn {
             self.remove_entry(id, path);
@@ -295,18 +314,25 @@ fn context_menu(d: &Delegate, entry: &Entry) -> Retained<NSMenu> {
     let id = objc2_foundation::NSNumber::new_i64(entry.id);
     let available = entry.path.is_file();
     for (tag, title) in [
-        (READ, "Open in Reader"),
+        (READ, t("library.read")),
         (
             FAVORITE,
             if entry.favorite {
-                "Remove from Favorites"
+                t("library.unfavorite")
             } else {
-                "Add to Favorites"
+                t("library.favorite")
             },
         ),
-        (HIDE, if entry.hidden { "Unhide" } else { "Hide" }),
-        (REVEAL, "Reveal in Finder"),
-        (REMOVE, "Remove from Library…"),
+        (
+            HIDE,
+            if entry.hidden {
+                t("library.unhide")
+            } else {
+                t("library.hide")
+            },
+        ),
+        (REVEAL, t("library.reveal")),
+        (REMOVE, t("library.remove")),
     ] {
         if tag == REMOVE {
             menu.addItem(&NSMenuItem::separatorItem(d.mtm()));
@@ -512,9 +538,9 @@ impl Library {
         }
         b.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
         b.setImagePosition(NSCellImagePosition::ImageOnly);
-        b.setToolTip(Some(&NSString::from_str(&format!(
-            "{}\nDouble-click to open",
-            item.path.display()
+        b.setToolTip(Some(&NSString::from_str(&text(
+            "library.coverHint",
+            &[("path", item.path.display().to_string())],
         ))));
         let key = Covers::key(item);
         if let Some(image) = key
@@ -547,6 +573,13 @@ impl Library {
             .contentView()
             .unwrap()
             .bounds();
+        d.ivars()
+            .window
+            .get()
+            .unwrap()
+            .setSubtitle(&ns("library.title"));
+        self.search
+            .setPlaceholderString(Some(&ns("library.search")));
         root.setFrame(bounds);
         root.setSubviews(&NSArray::new());
         self.pending.clear();
@@ -586,7 +619,7 @@ impl Library {
             .unwrap_or(featured);
         self.selected = Some(self.entries[selected].id);
         self.featured = Some(self.entries[featured].id);
-        let mut width = w - side - inspector;
+        let width = w - side - inspector;
         if inspector > 0. {
             self.details(&root, d, selected, w - inspector, top);
         }
@@ -609,12 +642,15 @@ impl Library {
 
         let scroll =
             NSScrollView::initWithFrame(NSScrollView::alloc(d.mtm()), rect(side, 0., width, top));
-        scroll.setHasVerticalScroller(true);
-        scroll.setAutohidesScrollers(true);
+        // Autohiding can briefly reserve a legacy scrollbar before the grid is attached.
+        // Check the full width first, then account for any columns lost to the scrollbar.
+        let grid_height = |width| head + 62. + page.len().div_ceil(columns(width)) as f64 * 232.;
+        scroll.setHasVerticalScroller(grid_height(width) > top);
         scroll.setDrawsBackground(false);
         root.addSubview(&scroll);
-        width = scroll.contentSize().width;
-        let height = (head + 62. + page.len().div_ceil(columns(width)) as f64 * 232.).max(top);
+        scroll.tile();
+        let width = scroll.contentSize().width;
+        let height = grid_height(width).max(top);
         let grid = NSView::initWithFrame(NSView::alloc(d.mtm()), rect(0., 0., width, height));
         if hero {
             let index = if inspector > 0. { featured } else { selected };
@@ -699,7 +735,7 @@ impl Library {
                 inset.origin.x += 9.;
                 inset.size.width -= 16.;
             }
-            let b = button(&root, d, inset, name, SHELF - i as isize);
+            let b = button(&root, d, inset, t(name), SHELF - i as isize);
             let weight = if i == self.shelf {
                 Weight::Bold
             } else {
@@ -723,7 +759,7 @@ impl Library {
                 d,
                 &root,
                 rect(side + 20., h - 39., 100., 24.),
-                SHELVES[self.shelf],
+                t(SHELVES[self.shelf]),
                 17,
                 Weight::ExtraBold,
             );
@@ -743,22 +779,18 @@ impl Library {
             &root,
             d,
             rect(open_x, h - 45., 158., 34.),
-            "Open Document",
+            t("library.open"),
             OPEN,
         );
-        open.setToolTip(Some(ns_string!(
-            "Open a PDF directly without adding it to the library (⌘O)"
-        )));
+        open.setToolTip(Some(&ns("library.openHint")));
         let add = button(
             &root,
             d,
             rect(add_x, h - 45., 146., 34.),
-            "Add to Library",
+            t("library.add"),
             ADD,
         );
-        add.setToolTip(Some(ns_string!(
-            "Add one or more PDFs without opening them (⇧⌘O)"
-        )));
+        add.setToolTip(Some(&ns("library.addHint")));
         add
     }
 
@@ -766,18 +798,18 @@ impl Library {
         let root = self.body.clone();
         let w = root.bounds().size.width;
         let message = if self.error {
-            "Could not load the library"
+            t("library.loadError")
         } else if !no_query {
-            "No matching documents"
+            t("library.noResults")
         } else if self.shelf <= 1 {
-            "Add a PDF to start your library"
+            t("library.empty")
         } else {
             [
                 "",
                 "",
-                "No books in progress",
-                "No favorites yet",
-                "No hidden documents",
+                t("library.noProgress"),
+                t("library.noFavorites"),
+                t("library.noHidden"),
             ][self.shelf]
         };
         let mid = side + (w - side) / 2.;
@@ -808,7 +840,7 @@ impl Library {
                 d,
                 &root,
                 rect(side, top / 2. - 64., w - side, 22.),
-                "Choose Add to Library or press ⇧⌘O.",
+                t("library.emptyHint"),
                 14,
                 Weight::Regular,
             )
@@ -839,9 +871,9 @@ impl Library {
             grid,
             rect(44., base, text_width, 18.),
             if item.page > 1 {
-                "CONTINUE READING"
+                t("library.continueHeading")
             } else {
-                "READY TO READ"
+                t("library.ready")
             },
             11,
             Weight::Regular,
@@ -868,11 +900,11 @@ impl Library {
             d,
             rect(44., base - 108., 176., 34.),
             if !available {
-                "File unavailable"
+                t("library.unavailable")
             } else if item.page > 1 {
-                "Continue Reading"
+                t("library.resume")
             } else {
-                "Open in Reader"
+                t("library.read")
             },
             READ,
         );
@@ -898,7 +930,11 @@ impl Library {
             d,
             grid,
             rect(22., y, width - 190., 25.),
-            if home { "Recently added" } else { "Documents" },
+            if home {
+                t("library.recent")
+            } else {
+                t("library.documents")
+            },
             18,
             Weight::ExtraBold,
         );
@@ -907,12 +943,18 @@ impl Library {
                 grid,
                 d,
                 rect(width - 176., y - 2., 78., 30.),
-                "Previous",
+                t("library.previous"),
                 PREV,
             )
             .setEnabled(self.offset > 0);
-            button(grid, d, rect(width - 92., y - 2., 68., 30.), "Next", NEXT)
-                .setEnabled(self.offset + LIMIT < items.len());
+            button(
+                grid,
+                d,
+                rect(width - 92., y - 2., 68., 30.),
+                t("library.next"),
+                NEXT,
+            )
+            .setEnabled(self.offset + LIMIT < items.len());
         }
         let step = (width - 28.) / columns as f64;
         for (n, &i) in page.iter().enumerate() {
@@ -942,18 +984,16 @@ impl Library {
             );
             title.setToolTip(Some(&NSString::from_str(&item.path.to_string_lossy())));
             let info = if item.path.is_file() {
-                format!(
-                    "{}{}{} pages",
-                    if item.favorite { "♥  " } else { "" },
-                    if item.last_opened.is_none() {
-                        "Unread · "
-                    } else {
-                        ""
-                    },
-                    item.pages
-                )
+                let mut info = pages(item.pages);
+                if item.last_opened.is_none() {
+                    info = text("library.unreadCard", &[("pages", info)]);
+                }
+                if item.favorite {
+                    info.insert_str(0, "♥  ");
+                }
+                info
             } else {
-                "File unavailable".into()
+                t("library.unavailable").into()
             };
             let metadata = label(
                 d,
@@ -976,15 +1016,19 @@ impl Library {
         let compact = width >= 240.;
         let titles = [
             if item.favorite {
-                "Favorited"
+                t("library.favorited")
             } else {
-                "Favorite"
+                t("library.mark")
             },
-            if item.hidden { "Unhide" } else { "Hide" },
-            if compact {
-                "Reveal"
+            if item.hidden {
+                t("library.unhide")
             } else {
-                "Reveal in Finder"
+                t("library.hide")
+            },
+            if compact {
+                t("library.revealShort")
+            } else {
+                t("library.reveal")
             },
         ];
         let step = (width / 3.).min(110.);
@@ -992,7 +1036,7 @@ impl Library {
             parent,
             d,
             rect(x, y, width.min(3. * step), 30.),
-            "Remove from Library…",
+            t("library.remove"),
             REMOVE,
         );
         remove.setHasDestructiveAction(true);
@@ -1062,9 +1106,9 @@ impl Library {
             d,
             rect(x, top - 296., 186., 34.),
             if available {
-                "Open in Reader"
+                t("library.read")
             } else {
-                "File unavailable"
+                t("library.unavailable")
             },
             READ,
         )
@@ -1073,7 +1117,7 @@ impl Library {
             d,
             parent,
             rect(x, top - 328., 186., 18.),
-            "Last opened",
+            t("library.lastOpened"),
             11,
             Weight::Regular,
         );
@@ -1081,7 +1125,7 @@ impl Library {
             d,
             parent,
             rect(x, top - 348., 186., 20.),
-            item.last_opened.as_deref().unwrap_or("Never"),
+            item.last_opened.as_deref().unwrap_or(t("library.never")),
             13,
             Weight::Medium,
         );
@@ -1089,7 +1133,7 @@ impl Library {
             d,
             parent,
             rect(x, top - 378., 186., 18.),
-            "Location",
+            t("library.location"),
             11,
             Weight::Regular,
         );
@@ -1134,6 +1178,17 @@ pub(super) fn check_library(d: &Delegate) {
     let cached = d.ivars().covers.borrow_mut().get(&key).unwrap();
     let dir = d.ivars().storage.cover_dir();
     covers::check_cache(entry, cached.clone());
+    crate::smoke::check_language(d, crate::i18n::Language::Tr);
+    assert_eq!(selected(), Some(id));
+    assert_eq!(
+        root.viewWithTag(ADD)
+            .unwrap()
+            .downcast::<NSButton>()
+            .unwrap()
+            .title(),
+        ns("library.add")
+    );
+    crate::smoke::check_language(d, crate::i18n::Language::En);
     click(FAVORITE);
     click(SHELF - 3);
     assert_eq!(selected(), Some(id));
@@ -1247,6 +1302,46 @@ fn answer_removal(d: &Delegate, code: NSModalResponse) {
 #[cfg(test)]
 pub(super) fn check_paging(d: &Delegate) {
     let w = d.ivars().window.get().unwrap();
+    // A first selection must not change the width or position of any card.
+    for size in [NSSize::new(1920., 964.), NSSize::new(960., 540.)] {
+        w.setContentSize(size);
+        d.show_library();
+        let layout = || {
+            w.display();
+            let state = d.ivars().library.borrow();
+            let scroll = state.as_ref().unwrap().scroll.as_ref().unwrap();
+            let grid = scroll.documentView().unwrap();
+            let frames: Vec<_> = grid
+                .subviews()
+                .to_vec()
+                .into_iter()
+                .filter(|v| v.tag() > 0)
+                .map(|v| (v.tag(), v.frame()))
+                .collect();
+            (grid.bounds().size, scroll.contentSize(), frames)
+        };
+        let (grid, viewport, frames) = layout();
+        assert_eq!(frames.len(), LIMIT + 1);
+        let id = frames[1].0;
+        let cover = w
+            .contentView()
+            .unwrap()
+            .viewWithTag(id)
+            .unwrap()
+            .downcast::<NSButton>()
+            .unwrap();
+        // SAFETY: Exercise the cover's installed action while its delegate is alive.
+        unsafe { cover.performClick(None) };
+        assert_eq!(
+            d.ivars().library.borrow().as_ref().unwrap().selected,
+            Some(id as i64)
+        );
+        let (after, visible, selected_frames) = layout();
+        assert_eq!(grid.width, viewport.width);
+        assert_eq!(after.width, visible.width);
+        assert_eq!(grid, after);
+        assert_eq!(frames, selected_frames);
+    }
     let root = w.contentView().unwrap();
     for (width, height) in [(560., 360.), (960., 540.)] {
         w.setContentSize(NSSize::new(width, height));

@@ -1,6 +1,7 @@
 use super::*;
 use objc2::{AnyThread, MainThreadOnly};
 use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType, NSTextField};
+use objc2_foundation::ns_string;
 
 use objc2_pdf_kit::PDFDocument;
 
@@ -94,10 +95,10 @@ fn check_appearance(app: &NSApplication, delegate: &Delegate, window: &NSWindow)
     }
     use crate::fonts::{Typeface, Weight};
     let font = &settings.font;
-    assert_eq!(font.indexOfSelectedItem(), Typeface::Manrope.index());
+    assert_eq!(font.indexOfSelectedItem(), Typeface::System.index());
     for (face, label) in Typeface::OPTIONS
         .into_iter()
-        .chain([(Typeface::Manrope, "Manrope")])
+        .chain([(Typeface::System, "System")])
     {
         font.selectItemAtIndex(face.index());
         assert_eq!(font.titleOfSelectedItem().unwrap().to_string(), label);
@@ -135,12 +136,53 @@ fn check_appearance(app: &NSApplication, delegate: &Delegate, window: &NSWindow)
             delegate.ivars().fonts.get(Weight::SemiBold, 13).fontName()
         );
     }
+    assert_eq!(
+        settings.language.indexOfSelectedItem(),
+        i18n::Language::En as isize
+    );
+    check_language(delegate, i18n::Language::System);
+    check_language(delegate, i18n::Language::Tr);
+    if let Some(reader) = delegate.ivars().reader.borrow().as_ref() {
+        reader.check_reset(2);
+        assert_eq!(window.subtitle(), NSString::from_str(&i18n::pages(3)));
+        reader.check_language_controls();
+    } else {
+        assert_eq!(window.subtitle(), i18n::ns("library.title"));
+    }
+    check_language(delegate, i18n::Language::En);
+    if let Some(reader) = delegate.ivars().reader.borrow().as_ref() {
+        reader.check_language_controls();
+    }
     panel.performClose(None);
     assert!(!panel.isVisible());
     assert!(window.isVisible());
 }
 
+pub(super) fn check_language(delegate: &Delegate, language: i18n::Language) {
+    let settings = delegate.ivars().settings.get().unwrap();
+    let choice = &settings.language;
+    choice.selectItemAtIndex(language as isize);
+    // SAFETY: Dispatch the installed action while the delegate owns the panel.
+    assert!(unsafe { choice.sendAction_to(choice.action(), choice.target().as_deref()) });
+    assert_eq!(delegate.ivars().storage.language().unwrap(), language);
+    assert_eq!(settings.panel.title(), i18n::ns("settings.title"));
+    let menu = NSApplication::sharedApplication(delegate.mtm())
+        .mainMenu()
+        .unwrap();
+    assert_eq!(
+        menu.itemAtIndex(1).unwrap().submenu().unwrap().title(),
+        i18n::ns("menu.file")
+    );
+    if language != i18n::Language::System {
+        assert_eq!(
+            i18n::t("menu.file") == "File",
+            language == i18n::Language::En
+        );
+    }
+}
+
 pub(super) fn run(app: &NSApplication, delegate: &Delegate) {
+    crate::i18n::check_catalogs();
     Storage::check_storage().unwrap();
     let window = delegate.ivars().window.get().expect("AppKit launched");
     assert!(app.mainMenu().unwrap().numberOfItems() >= 4);
@@ -149,21 +191,24 @@ pub(super) fn run(app: &NSApplication, delegate: &Delegate) {
 
     let dir = tempfile::tempdir().unwrap();
     let url = NSURL::from_file_path(dir.path().join("Sample document.pdf")).unwrap();
-    // SAFETY: Build a local multi-page fixture on the AppKit thread.
-    unsafe {
-        let doc = PDFDocument::new();
-        for (index, text) in ["Alpha reader", "Ağustos", "Beta READER"]
-            .iter()
-            .enumerate()
-        {
-            let label = NSTextField::labelWithString(&NSString::from_str(text), delegate.mtm());
-            label.setFrame(crate::window::rect(0., 0., 440., 600.));
-            let data = label.dataWithPDFInsideRect(label.bounds());
-            let source = PDFDocument::initWithData(PDFDocument::alloc(), &data).unwrap();
-            doc.insertPage_atIndex(&source.pageAtIndex(0).unwrap(), index);
+    let make_pdf = |url: &NSURL, pages: &[(&str, f64, f64)]| {
+        // SAFETY: Build a local multi-page fixture on the AppKit thread.
+        unsafe {
+            let doc = PDFDocument::new();
+            for (index, &(text, width, height)) in pages.iter().enumerate() {
+                let label = NSTextField::labelWithString(&NSString::from_str(text), delegate.mtm());
+                label.setFrame(crate::window::rect(0., 0., width, height));
+                let data = label.dataWithPDFInsideRect(label.bounds());
+                let source = PDFDocument::initWithData(PDFDocument::alloc(), &data).unwrap();
+                doc.insertPage_atIndex(&source.pageAtIndex(0).unwrap(), index);
+            }
+            assert!(doc.writeToURL(url));
         }
-        assert!(doc.writeToURL(&url));
-    }
+    };
+    make_pdf(
+        &url,
+        &["Alpha reader", "Ağustos", "Beta READER"].map(|text| (text, 440., 600.)),
+    );
     assert!(delegate.open_with_policy(&url, LibraryPolicy::ExistingOnly));
     let direct = delegate.ivars().reader.borrow().clone().unwrap();
     direct.check_unlisted();
@@ -247,7 +292,21 @@ pub(super) fn run(app: &NSApplication, delegate: &Delegate) {
     library::check_paging(delegate);
     library::check_import(delegate, &url);
 
+    let mixed = NSURL::from_file_path(dir.path().join("Mixed.pdf")).unwrap();
+    make_pdf(
+        &mixed,
+        &[
+            ("Cover", 440., 600.),
+            ("Landscape", 720., 490.),
+            // At 448 points, (448 / 3423) * 3423 rounds above the viewport.
+            ("Tall", 2381., 3423.),
+            ("Short", 520., 690.),
+        ],
+    );
+    assert!(delegate.open_with_policy(&mixed, LibraryPolicy::ExistingOnly));
+    let reader = delegate.ivars().reader.borrow().clone().unwrap();
+    reader.check_mixed_fit();
     println!(
-        "AppKit smoke test passed: Settings, appearance and interface fonts, last document folder, reader settings, focus regions, spreads, wide sheets, library, Escape, direct open, arrow and paging keys, mouse pan, zoom and fit, multi-PDF import, context menus, removal and cancellation, filters, favorites, hidden items, covers, navigation, selection, search, replacement, failed open, JSON settings and SQLite resume."
+        "AppKit smoke test passed: Settings, interface fonts and live language switching, last document folder, reader settings, focus regions, spreads, wide sheets, library, Escape, direct open, arrow and paging keys, mouse pan, zoom and mixed-size page fit, multi-PDF import, context menus, removal and cancellation, filters, favorites, hidden items, covers, navigation, selection, search, replacement, failed open, JSON settings and SQLite resume."
     );
 }

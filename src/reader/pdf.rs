@@ -1,3 +1,4 @@
+use crate::i18n::t;
 use std::cell::{Cell, RefCell};
 
 use objc2::{
@@ -100,18 +101,17 @@ define_class!(
 
 pub(crate) fn load_pdf(url: &NSURL) -> Result<(Retained<PDFDocument>, usize), &'static str> {
     if !url.isFileURL() {
-        return Err("Choose a local PDF file.");
+        return Err(t("error.local"));
     }
     // SAFETY: Validate the new PDF on the main thread before replacing the current view.
     unsafe {
-        let doc = PDFDocument::initWithURL(PDFDocument::alloc(), url)
-            .ok_or("Check that the file exists and contains a readable PDF.")?;
+        let doc = PDFDocument::initWithURL(PDFDocument::alloc(), url).ok_or(t("error.readable"))?;
         if doc.isLocked() {
-            return Err("Password-protected PDFs are not supported in this preview.");
+            return Err(t("error.password"));
         }
         let count = doc.pageCount();
         if count == 0 {
-            return Err("The document contains no pages.");
+            return Err(t("error.empty"));
         }
         Ok((doc, count))
     }
@@ -312,12 +312,6 @@ impl DocumentReader for Retained<PdfReader> {
                 page.setRotation((angle + 90) % 360);
                 view.layoutDocumentView();
             }
-            let mut size = self.sheet_size(l.page);
-            if l.pair {
-                let other = self.sheet_size(l.page + 1);
-                size.width += other.width;
-                size.height = size.height.max(other.height);
-            }
             let gap = l.gap() / 2.;
             view.setAutoScales(false);
             if view.displayMode() != mode {
@@ -332,15 +326,39 @@ impl DocumentReader for Retained<PdfReader> {
                 left: gap,
                 right: gap,
             });
-            let viewport = view
-                .documentView()
-                .and_then(|v| v.enclosingScrollView())
-                .map_or(view.bounds().size, |scroll| scroll.contentSize());
-            let scale = l.scale(viewport, size);
+            let scale = if l.continuous() {
+                // The continuous document frame spans every page. Fit the current sheet.
+                let mut viewport = view
+                    .documentView()
+                    .and_then(|v| v.enclosingScrollView())
+                    .map_or(view.bounds().size, |scroll| scroll.contentSize());
+                viewport.width -= l.gap();
+                viewport.height -= l.gap();
+                let mut size = self.sheet_size(l.page);
+                if l.rotate {
+                    std::mem::swap(&mut size.width, &mut size.height);
+                }
+                l.scale(viewport, size)
+            } else {
+                // Measure the target page or spread with PDFKit's actual margins.
+                // The previous zoom's scrollbars must not shrink the new fit.
+                view.layoutDocumentView();
+                self.go(l.page);
+                let Some(doc) = view.documentView() else {
+                    return;
+                };
+                let viewport = doc
+                    .enclosingScrollView()
+                    .map_or(view.bounds().size, |scroll| scroll.bounds().size);
+                // Round inward so a floating-point overshoot cannot trigger AppKit scrollers.
+                l.scale(viewport, doc.frame().size).next_down()
+            };
             view.setMinScaleFactor(scale.min(0.01));
             view.setMaxScaleFactor(scale.max(20.));
             view.setScaleFactor(scale);
-            self.go(l.page);
+            if l.continuous() {
+                self.go(l.page);
+            }
             if l.steps > 1 {
                 let (x, y) = l.center();
                 let sheet =

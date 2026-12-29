@@ -1,4 +1,5 @@
 use super::{Reader, sidebar::Sidebar};
+use crate::i18n::{ns, text};
 use crate::{
     fonts::{Fonts, Weight},
     window::rect,
@@ -49,7 +50,6 @@ impl Controls {
         slider.setMinValue(1.);
         slider.setMaxValue(count.max(2) as f64);
         slider.setEnabled(count > 1);
-        slider.setToolTip(Some(ns_string!("Go to page")));
         slider.setAutoresizingMask(Mask::ViewWidthSizable);
         bottom.addSubview(&slider);
         let badge = NSTextField::labelWithString(ns_string!(""), mtm);
@@ -57,39 +57,28 @@ impl Controls {
         badge.setDrawsBackground(true);
         badge.setBackgroundColor(Some(&NSColor::windowBackgroundColor()));
         root.addSubview(&badge);
-        let button = |symbol: &str, label: &str, x: f64| {
-            let label = NSString::from_str(label);
-            let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
-                &NSString::from_str(symbol),
-                Some(&label),
-            )
-            .expect("macOS 14 symbol");
-            // SAFETY: Targets are installed after the controller is initialized.
-            let button =
-                unsafe { NSButton::buttonWithImage_target_action(&image, None, None, mtm) };
-            button.setFrame(rect(x, 8., 34., 30.));
-            button.setToolTip(Some(&label));
+        let button = |x: f64| {
+            let button = NSButton::initWithFrame(NSButton::alloc(mtm), rect(x, 8., 34., 30.));
+            button.setImagePosition(objc2_app_kit::NSCellImagePosition::ImageOnly);
             button.setRefusesFirstResponder(true);
             bar.addSubview(&button);
             button
         };
-        let home = button("chevron.backward", "Back to Library", 6.);
+        let home = button(6.);
         home.setImagePosition(objc2_app_kit::NSCellImagePosition::ImageLeft);
         home.setImageHugsTitle(true);
         home.setKeyEquivalent(ns_string!("\u{1b}"));
         home.setKeyEquivalentModifierMask(objc2_app_kit::NSEventModifierFlags::empty());
-        home.setToolTip(Some(ns_string!("Back to Library (Esc)")));
-        let add = button("plus", "Add to Library", 0.);
+        let add = button(0.);
         add.setImageHugsTitle(true);
         add.setHidden(true);
-        let previous = button("chevron.left", "Previous page", 10.);
-        let next = button("chevron.right", "Next page", 44.);
+        let previous = button(10.);
+        let next = button(44.);
         bottom.addSubview(&previous);
         bottom.addSubview(&next);
         let page = NSTextField::textFieldWithString(ns_string!("1"), mtm);
         page.setFrame(rect(90., 11., 57., 24.));
         page.setAlignment(NSTextAlignment::Center);
-        page.setToolTip(Some(ns_string!("Go to page (⌘L)")));
         bottom.addSubview(&page);
 
         let label = |x: f64, width: f64, text: &str| {
@@ -99,32 +88,30 @@ impl Controls {
             bar.addSubview(&field);
             field
         };
-        let count = label(153., 72., &format!("of {count}"));
-        bottom.addSubview(&count);
+        let total = label(153., 72., "");
+        bottom.addSubview(&total);
         let search = NSSearchField::initWithFrame(
             NSSearchField::alloc(mtm),
             rect(176., 10., width - 476., 26.),
         );
-        search.setPlaceholderString(Some(ns_string!("Find in Document")));
-        search.setToolTip(Some(ns_string!("Press Return to search (⌘F)")));
         search.setSendsWholeSearchString(true);
         search.setAutoresizingMask(Mask::ViewWidthSizable);
         bar.addSubview(&search);
 
         let status = label(width - 300., 80., "");
         status.setAlignment(NSTextAlignment::Center);
-        let back = button("chevron.up", "Previous match", width - 218.);
-        let forward = button("chevron.down", "Next match", width - 184.);
+        let back = button(width - 218.);
+        let forward = button(width - 184.);
         status.setAutoresizingMask(Mask::ViewMinXMargin);
         back.setAutoresizingMask(Mask::ViewMinXMargin);
         forward.setAutoresizingMask(Mask::ViewMinXMargin);
-        Self {
+        let controls = Self {
             home,
             add,
             sidebar,
             slider,
             badge,
-            count,
+            count: total,
             page,
             previous,
             next,
@@ -132,7 +119,39 @@ impl Controls {
             status,
             back,
             forward,
+        };
+        controls.localize(count);
+        controls
+    }
+
+    pub fn localize(&self, count: usize) {
+        self.slider.setToolTip(Some(&ns("reader.jump")));
+        self.page.setToolTip(Some(&ns("reader.jumpHint")));
+        self.search.setPlaceholderString(Some(&ns("reader.search")));
+        self.search.setToolTip(Some(&ns("reader.searchHint")));
+        self.count.setStringValue(&NSString::from_str(&text(
+            "reader.total",
+            &[("count", count.to_string())],
+        )));
+        for (button, symbol, key) in [
+            (&self.home, "chevron.backward", "reader.back"),
+            (&self.add, "plus", "library.add"),
+            (&self.back, "chevron.up", "reader.previousMatch"),
+            (&self.forward, "chevron.down", "reader.nextMatch"),
+        ] {
+            Self::set_icon(button, symbol, key);
         }
+        self.sidebar.localize();
+    }
+
+    fn set_icon(button: &NSButton, symbol: &str, key: &'static str) {
+        let label = ns(key);
+        button.setToolTip(Some(&label));
+        let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
+            &NSString::from_str(symbol),
+            Some(&label),
+        );
+        button.setImage(image.as_deref());
     }
 
     pub fn apply_fonts(&self, fonts: &Fonts) {
@@ -148,8 +167,8 @@ impl Controls {
 
     pub fn set_direction(&self, rtl: bool) {
         for (button, left, label) in [
-            (&self.previous, !rtl, "Previous page"),
-            (&self.next, rtl, "Next page"),
+            (&self.previous, !rtl, "reader.previous"),
+            (&self.next, rtl, "reader.next"),
         ] {
             button.setFrame(rect(if left { 10. } else { 44. }, 8., 34., 30.));
             let symbol = if left {
@@ -157,11 +176,7 @@ impl Controls {
             } else {
                 "chevron.right"
             };
-            let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
-                &NSString::from_str(symbol),
-                Some(&NSString::from_str(label)),
-            );
-            button.setImage(image.as_deref());
+            Self::set_icon(button, symbol, label);
         }
     }
 
@@ -181,16 +196,16 @@ impl Controls {
             38.
         };
         let expanded = width >= 740. + add_space;
-        self.home.setTitle(if expanded {
-            ns_string!("Back to Library (Esc)")
+        self.home.setTitle(&ns(if expanded {
+            "reader.back"
         } else {
-            ns_string!("Esc")
-        });
+            "reader.escape"
+        }));
         let extra = if expanded { 152. } else { 34. };
         self.home.setFrame(rect(6., 8., 34. + extra, 30.));
         if add_space > 0. {
             use objc2_app_kit::NSCellImagePosition;
-            self.add.setTitle(ns_string!("Add to Library"));
+            self.add.setTitle(&ns("library.add"));
             self.add.setImagePosition(if width >= 740. {
                 NSCellImagePosition::ImageLeft
             } else {

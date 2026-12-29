@@ -1,4 +1,5 @@
 use super::{Reader, layout::*};
+use crate::i18n::{ns, t, text};
 use crate::{
     fonts::{Fonts, Weight},
     window::rect,
@@ -13,13 +14,18 @@ use objc2_foundation::{NSPoint, NSString};
 pub const WIDTH: f64 = 300.;
 const HEIGHT: f64 = 602.;
 const MODES: [Mode; 4] = [Mode::Single, Mode::Spreads, Mode::Focus, Mode::Continuous];
-const TITLES: [&str; MODES.len()] = ["Single page", "Spreads", "Panel focus", "Continuous"];
+const TITLES: [&str; MODES.len()] = [
+    "reader.single",
+    "reader.spreads",
+    "reader.focus",
+    "reader.continuous",
+];
 const DIRECTIONS: [Direction; 3] = [Direction::Auto, Direction::Ltr, Direction::Rtl];
 const FITS: [Fit; 4] = [Fit::Smart, Fit::Page, Fit::Width, Fit::Height];
 const WIDE: [Wide; 3] = [Wide::Keep, Wide::Split, Wide::Rotate];
 
 pub struct Sidebar {
-    labels: Vec<(Retained<NSTextField>, u8)>,
+    labels: Vec<(Retained<NSTextField>, u8, &'static str)>,
     container: Retained<NSView>,
     pub scroll: Retained<NSScrollView>,
     toggle: Retained<NSButton>,
@@ -49,9 +55,7 @@ impl Sidebar {
             rect(44., 9., 126., 28.),
             false,
         );
-        for title in TITLES {
-            mode.addItemWithTitle(&NSString::from_str(title));
-        }
+
         bar.addSubview(&mode);
         let scroll = NSScrollView::initWithFrame(
             NSScrollView::alloc(mtm),
@@ -72,10 +76,10 @@ impl Sidebar {
         scroll.setHidden(true);
         root.addSubview(&scroll);
         let mut labels = Vec::new();
-        let mut label = |title: &str, x: f64, y: f64, w: f64, font: u8| {
-            let field = NSTextField::labelWithString(&NSString::from_str(title), mtm);
+        let mut label = |key: &'static str, x: f64, y: f64, w: f64, font: u8| {
+            let field = NSTextField::labelWithString(&NSString::from_str(""), mtm);
             field.setFrame(rect(x, HEIGHT - y - 24., w, 23.));
-            labels.push((field.clone(), font));
+            labels.push((field.clone(), font, key));
             if font <= 11 {
                 field.setTextColor(Some(&NSColor::secondaryLabelColor()));
             }
@@ -93,28 +97,21 @@ impl Sidebar {
             b
         };
         let toggle = unsafe {
-            NSButton::buttonWithTitle_target_action(
-                &NSString::from_str("Reader Settings"),
-                None,
-                None,
-                mtm,
-            )
+            NSButton::buttonWithTitle_target_action(&NSString::from_str(""), None, None, mtm)
         };
         toggle.setRefusesFirstResponder(true);
         toggle.setFrame(rect(size.width - 148., 7., 140., 32.));
         toggle.setAutoresizingMask(Mask::ViewMinXMargin);
         bar.addSubview(&toggle);
-        label("Reader Settings", 16., 15., 215., 18);
+        label("reader.settings", 16., 15., 215., 18);
         let close = button("×", 239., 9., 34.);
-        close.setToolTip(Some(&NSString::from_str("Close reader settings")));
-        label("LAYOUT", 16., 54., 250., 11);
-        label("Reading mode", 16., 76., 248., 13);
-        let modes = TITLES
-            .iter()
-            .enumerate()
-            .map(|(i, t)| {
+
+        label("reader.layout", 16., 54., 250., 11);
+        label("reader.mode", 16., 76., 248., 13);
+        let modes = (0..MODES.len())
+            .map(|i| {
                 let b = button(
-                    t,
+                    "",
                     12. + (i % 2) as f64 * 132.,
                     99. + (i / 2) as f64 * 32.,
                     130.,
@@ -124,61 +121,50 @@ impl Sidebar {
                 b
             })
             .collect();
-        let check = |title: &str, y: f64| {
+        let check = |y: f64| {
             let b = unsafe {
-                NSButton::checkboxWithTitle_target_action(
-                    &NSString::from_str(title),
-                    None,
-                    None,
-                    mtm,
-                )
+                NSButton::checkboxWithTitle_target_action(&NSString::from_str(""), None, None, mtm)
             };
             b.setFrame(rect(16., HEIGHT - y - 22., 250., 22.));
             body.addSubview(&b);
             b
         };
-        let slider = |title: &str, x: f64, y: f64, w: f64, min: f64, max: f64| {
+        let slider = |x: f64, y: f64, w: f64, min: f64, max: f64| {
             let control =
                 NSSlider::initWithFrame(NSSlider::alloc(mtm), rect(x, HEIGHT - y - 24., w, 24.));
             control.setContinuous(false);
             control.setMinValue(min);
             control.setMaxValue(max);
-            control.setToolTip(Some(&NSString::from_str(title)));
+
             body.addSubview(&control);
             control
         };
-        let segments = |title: &str, items: &[&str], y: f64| {
+        let segments = |y: f64| {
             let control = NSSegmentedControl::initWithFrame(
                 NSSegmentedControl::alloc(mtm),
                 rect(12., HEIGHT - y - 51., 262., 29.),
             );
-            control.setToolTip(Some(&NSString::from_str(title)));
-            control.setSegmentCount(items.len() as isize);
-            for (i, name) in items.iter().enumerate() {
-                control.setLabel_forSegment(&NSString::from_str(name), i as isize);
-                control.setWidth_forSegment(248. / items.len() as f64, i as isize);
-            }
             body.addSubview(&control);
             control
         };
-        let spacing = check("Page gap", 169.);
-        let gap = slider("Gap size", 16., 195., 184., 0., 64.);
+        let spacing = check(169.);
+        let gap = slider(16., 195., 184., 0., 64.);
         let gap_label = label("", 211., 198., 65., 11);
-        label("Direction", 16., 226., 248., 13);
-        let direction = segments("Direction", &["Auto", "Left →", "← Right"], 226.);
-        label("PAGE", 16., 298., 248., 11);
-        label("Fit", 16., 320., 248., 13);
-        let fit = segments("Fit", &["Smart", "Page", "Width", "Height"], 320.);
-        let zoom = slider("Zoom", 48., 380., 118., 25., 500.);
+        label("reader.direction", 16., 226., 248., 13);
+        let direction = segments(226.);
+        label("reader.pageHeading", 16., 298., 248., 11);
+        label("reader.fit", 16., 320., 248., 13);
+        let fit = segments(320.);
+        let zoom = slider(48., 380., 118., 25., 500.);
         let zoom_label = label("", 205., 383., 55., 11);
         let presets = [
             ("−", 12., 376., 36., 21),
             ("+", 165., 376., 36., 22),
             ("↺", 242., 376., 34., 23),
-            ("100%", 12., 409., 66., 100),
-            ("150%", 78., 409., 66., 150),
-            ("200%", 144., 409., 66., 200),
-            ("300%", 210., 409., 66., 300),
+            ("", 12., 409., 66., 100),
+            ("", 78., 409., 66., 150),
+            ("", 144., 409., 66., 200),
+            ("", 210., 409., 66., 300),
         ]
         .into_iter()
         .map(|(name, x, y, w, tag)| {
@@ -187,11 +173,11 @@ impl Sidebar {
             b
         })
         .collect();
-        let trim = check("Trim margins", 451.);
-        let numbers = check("Page number", 480.);
-        label("Wide pages", 16., 509., 248., 13);
-        let wide = segments("Wide pages", &["Keep", "Split", "Rotate"], 509.);
-        let awake = check("Keep screen awake", 568.);
+        let trim = check(451.);
+        let numbers = check(480.);
+        label("reader.wide", 16., 509., 248., 13);
+        let wide = segments(509.);
+        let awake = check(568.);
         Self {
             labels,
             container,
@@ -214,8 +200,70 @@ impl Sidebar {
             awake,
         }
     }
+    pub fn localize(&self) {
+        for (label, _, key) in &self.labels {
+            if !key.is_empty() {
+                label.setStringValue(&ns(key));
+            }
+        }
+        self.mode.removeAllItems();
+        for (button, key) in self.modes.iter().zip(TITLES) {
+            self.mode.addItemWithTitle(&ns(key));
+            button.setTitle(&ns(key));
+        }
+        for (button, key) in [
+            (&self.toggle, "reader.settings"),
+            (&self.spacing, "reader.gap"),
+            (&self.trim, "reader.trim"),
+            (&self.numbers, "reader.number"),
+            (&self.awake, "reader.awake"),
+        ] {
+            button.setTitle(&ns(key));
+        }
+        for button in &self.presets {
+            if button.tag() >= 100 {
+                button.setTitle(&NSString::from_str(&text(
+                    "reader.percent",
+                    &[("value", button.tag().to_string())],
+                )));
+            }
+        }
+        self.close.setToolTip(Some(&ns("reader.close")));
+        self.gap.setToolTip(Some(&ns("reader.gapSize")));
+        self.zoom.setToolTip(Some(&ns("reader.zoom")));
+        for (control, title, keys) in [
+            (
+                &self.direction,
+                "reader.direction",
+                &["reader.autoLtr", "reader.ltr", "reader.rtl"][..],
+            ),
+            (
+                &self.fit,
+                "reader.fit",
+                &[
+                    "reader.smart",
+                    "reader.page",
+                    "reader.width",
+                    "reader.height",
+                ][..],
+            ),
+            (
+                &self.wide,
+                "reader.wide",
+                &["reader.keep", "reader.split", "reader.rotate"][..],
+            ),
+        ] {
+            control.setToolTip(Some(&ns(title)));
+            control.setSegmentCount(keys.len() as isize);
+            for (i, key) in keys.iter().enumerate() {
+                control.setLabel_forSegment(&ns(key), i as isize);
+                control.setWidth_forSegment(248. / keys.len() as f64, i as isize);
+            }
+        }
+    }
+
     pub fn apply_fonts(&self, fonts: &Fonts) {
-        for (field, size) in &self.labels {
+        for (field, size, _) in &self.labels {
             let weight = if *size == 18 {
                 Weight::ExtraBold
             } else {
@@ -312,8 +360,10 @@ impl Sidebar {
     }
     pub(super) fn sync_zoom(&self, zoom: u16) {
         self.zoom.setDoubleValue(zoom.into());
-        self.zoom_label
-            .setStringValue(&NSString::from_str(&format!("{zoom}%")));
+        self.zoom_label.setStringValue(&NSString::from_str(&text(
+            "reader.percent",
+            &[("value", zoom.to_string())],
+        )));
     }
 
     pub fn sync(&self, p: Preferences, rtl: bool) {
@@ -322,7 +372,11 @@ impl Sidebar {
             b.setState((i == p.mode as usize).into());
         }
         self.direction.setLabel_forSegment(
-            &NSString::from_str(if rtl { "Auto RTL" } else { "Auto LTR" }),
+            &ns(if rtl {
+                "reader.autoRtl"
+            } else {
+                "reader.autoLtr"
+            }),
             0,
         );
         self.direction.setSelectedSegment(p.direction as isize);
@@ -341,9 +395,9 @@ impl Sidebar {
         self.gap.setDoubleValue(p.gap.into());
         self.gap_label
             .setStringValue(&NSString::from_str(&if p.spacing {
-                format!("{} pt", p.gap)
+                text("reader.points", &[("value", p.gap.to_string())])
             } else {
-                "Off".into()
+                t("reader.off").into()
             }));
     }
 }

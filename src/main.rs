@@ -1,3 +1,4 @@
+use crate::i18n::ns;
 use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
@@ -15,11 +16,11 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{
     MainThreadMarker, NSArray, NSNotification, NSObject, NSObjectProtocol, NSString, NSURL,
-    ns_string,
 };
 use objc2_uniform_type_identifiers::UTTypePDF;
 
 mod fonts;
+mod i18n;
 mod library;
 mod settings;
 mod storage;
@@ -139,6 +140,11 @@ define_class!(
                 .panel.makeKeyAndOrderFront(None);
         }
 
+        #[unsafe(method(changeLanguage:))]
+        fn change_language(&self, sender: &objc2_app_kit::NSPopUpButton) {
+            settings::change_language(self, sender);
+        }
+
         #[unsafe(method(changeInterfaceFont:))]
         fn change_interface_font(&self, sender: &objc2_app_kit::NSPopUpButton) {
             settings::change_font(self, sender);
@@ -209,6 +215,7 @@ define_class!(
 
 impl Delegate {
     fn new(mtm: MainThreadMarker, storage: Storage) -> Retained<Self> {
+        storage.language().unwrap_or_default().apply();
         let this = Self::alloc(mtm).set_ivars(State {
             fonts: fonts::Fonts::new(storage.typeface().unwrap_or_default()),
             covers: RefCell::new(library::Covers::new(storage.cover_dir())),
@@ -226,10 +233,8 @@ impl Delegate {
     fn add_panel(&self) -> Retained<NSOpenPanel> {
         let panel = self.open_panel();
         panel.setAllowsMultipleSelection(true);
-        panel.setPrompt(Some(ns_string!("Add to Library")));
-        panel.setMessage(Some(ns_string!(
-            "Select one or more PDFs to add without opening them."
-        )));
+        panel.setPrompt(Some(&ns("library.add")));
+        panel.setMessage(Some(&ns("library.picker")));
         panel
     }
 
@@ -267,7 +272,7 @@ impl Delegate {
             Ok(reader) => reader,
             Err(message) => {
                 let alert = NSAlert::new(self.mtm());
-                alert.setMessageText(ns_string!("Could not open this PDF"));
+                alert.setMessageText(&ns("error.open"));
                 alert.setInformativeText(&NSString::from_str(message));
                 alert.runModal();
                 return false;
@@ -305,7 +310,7 @@ fn main() {
             Ok(storage) => storage,
             Err(error) => {
                 let alert = NSAlert::new(mtm);
-                alert.setMessageText(ns_string!("Could not open ReadRichards storage"));
+                alert.setMessageText(&ns("error.storage"));
                 alert.setInformativeText(&NSString::from_str(&format!("{error:#}")));
                 alert.runModal();
                 return;

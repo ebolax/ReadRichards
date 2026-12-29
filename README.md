@@ -1,22 +1,22 @@
-[![ReadRichards screenshot](screenshot3.png)](screenshot3.png)
-
-[![ReadRichards screenshot](screenshot1.png)](screenshot1.png)
-
-[![ReadRichards screenshot](screenshot2.png)](screenshot2.png)
-
 # ReadRichards
 
 <img src="assets/ReadRichards.png" width="128" alt="ReadRichards app icon">
 
-ReadRichards is a native PDF reader for Apple Silicon Macs running macOS 14 Sonoma or later. It uses Rust, AppKit and PDFKit. Browse a local collection, resume a book or open a PDF for a single reading session. Files stay in their original locations.
+ReadRichards is a native PDF reader for Apple Silicon Macs running macOS 14 Sonoma or later. It uses Rust, AppKit and PDFKit. Browse a local collection, resume a book or open a PDF for a single reading session. Files stay in their original locations. The interface is available in **English** and **Türkçe**.
 
-[Getting started](#getting-started) · [Appearance](#appearance) · [Library](#library) · [Reader](#reader) · [Keyboard and mouse](#keyboard-and-mouse) · [Build and run](#build-and-run) · [Diagnostics](#diagnostics) · [Local packaging](#local-packaging)
+[![ReadRichards screenshot](screenshot3.png)](screenshot3.png)
+
+[![ReadRichards screenshot](screenshot1.png)](screenshot1.png)
+
+[Getting started](#getting-started) · [Appearance and language](#appearance-and-language) · [Library](#library) · [Reader](#reader) · [Keyboard and mouse](#keyboard-and-mouse) · [Build and run](#build-and-run) · [Diagnostics](#diagnostics) · [Local packaging](#local-packaging)
+
+For release notes, see [CHANGELOG.md](CHANGELOG.md).
 
 ## Getting started
 
 ReadRichards opens to **Home** in the Library. Library and Reader share one window. You can read one local, unlocked PDF at a time. The app currently supports PDF only and has no link import.
 
-The two buttons at the top right serve different purposes. The folder button **Open Document** is on the left. The accent-colored **＋ Add to Library** button is on the right. The book buttons act on documents already in your collection.
+At the top right, choose **Open Document** on the left for a single reading session or **Add to Library** on the right to import one or more PDFs.
 
 | Action | What opens | What ReadRichards remembers |
 | --- | --- | --- |
@@ -30,17 +30,23 @@ The two buttons at the top right serve different purposes. The folder button **O
 
 For an unlisted PDF, the Reader toolbar shows **＋ Add to Library** beside the back button. In a narrow window, look for **＋**. Click once to add the open PDF without a file picker. The button disappears when the entry is saved. If you leave Reader without adding the PDF, it stays outside Library.
 
-**Try it.** Add two PDFs, open the first and go to page 3. Press **Esc** to return to Home. Choose **Continue Reading** to resume on page 3. The second PDF remains unread. Open a third, unlisted PDF with ⌘O and press Esc. Your Library still has only the first two entries. Open the third PDF from Finder, go to page 2 and click **Add to Library** in Reader. Press Esc to see all three entries. Reopening the third PDF from Finder resumes on page 2.
-
 Both file pickers start in the folder of the last successfully opened document when that folder still exists. This works across restarts, including after opening an unlisted PDF. Adding files alone leaves the remembered folder unchanged. Cancelling the picker or failing to open a replacement keeps the current document and the last successful path.
 
-## Appearance
+[![ReadRichards screenshot](screenshot2.png)](screenshot2.png)
 
-Choose **ReadRichards → Settings…** or press **⌘,** from Library or Reader. In **Appearance**, choose **System** (the default) to follow your Mac, or select **Light** or **Dark** to keep ReadRichards in that appearance. The change applies immediately and persists across launches. PDF page colors stay unchanged.
+## Appearance and language
 
-The **Interface Font** menu offers **System**, **SF Pro Rounded**, **Manrope** (the default), **Inter**, **Plus Jakarta Sans**, **DM Sans** and **Outfit**. No separate font installation is required. The choice updates Library, Reader controls and Settings immediately. PDF text, the macOS menu bar and window titles keep their own fonts.
+Open **ReadRichards → Settings…** or press **⌘,** in Library or Reader. This separate window controls the app’s appearance and language. Use the [Reader Settings sidebar](#reader-settings) for page layout, zoom and reading direction.
 
-For example, choose **Light** while reading a PDF, close Settings with **⌘W** and press **Esc**. Library now uses the light appearance too. Reader Settings still controls page layout, zoom and other reading preferences.
+| Setting | Default | Choices |
+| --- | --- | --- |
+| **Appearance** | System | **System** follows your Mac as it switches between light and dark. **Light** and **Dark** keep the app in the selected mode. |
+| **Interface Font** | System | **System**, **SF Pro Rounded**, **Manrope**, **Inter**, **Plus Jakarta Sans**, **DM Sans** and **Outfit**. |
+| **Language** | English | Choose **English**, **Türkçe** or **System**. System uses Turkish when it is your Mac’s primary language and English otherwise. |
+
+Settings apply immediately and persist across launches. The [bundled fonts](#interface-font-licenses) need no installation. Appearance and font choices affect the interface only. PDF pages retain their original colors and fonts.
+
+To switch to Turkish, press **⌘,** and choose **Language → Türkçe**. To switch back, choose **Dil → English**. You can change languages without losing your place or your search. Standard macOS dialogs may use your Mac’s language.
 
 ## Library
 
@@ -56,7 +62,11 @@ For example, choose **Light** while reading a PDF, close Settings with **⌘W** 
 
 **Search your library** filters the current collection by filename or path as you type. Matching ignores case. Switching collections clears the query. To search the text inside a PDF, open it and press ⌘F.
 
-The grid shows up to 12 documents at a time. Use **Previous** and **Next** for larger collections. ReadRichards generates first-page covers on demand. After reading a book, press Esc to see cached covers immediately. Later launches reuse saved thumbnails for unchanged PDFs. New or changed files still need a first render. Cards show page counts, unread or favorite indicators and progress. Select a cover to inspect the document. A wide window shows the details panel on the right with the last opening time and file location. Smaller windows put the selected document and its actions above the grid. At narrow widths, the collection buttons move into a row.
+The grid shows up to 12 documents at a time. Use **Previous** and **Next** for larger collections. Cards show page counts, unread or favorite indicators and progress.
+
+Select a cover to inspect the document. A wide window shows the details panel on the right with the last opening time and file location. Smaller windows put the selected document and its actions above the grid. At narrow widths, the collection buttons move into a row.
+
+Library uses the first page of each PDF as its cover. It [caches covers locally](#settings-and-library-data) for faster browsing and refreshes them when the original files change.
 
 ### Manage documents
 
@@ -68,7 +78,7 @@ Use the details panel or right-click a cover, title or page-count label. **The c
 | **Add to Favorites** / **Remove from Favorites** | Toggles the favorite mark. The panel shows an outline heart for **Favorite** and a filled heart for **Favorited**. |
 | **Hide** / **Unhide** | Moves the entry into or out of Hidden. Progress and favorite status survive. |
 | **Reveal in Finder** | Shows the original PDF in Finder. The compact layout shortens the label to **Reveal**. |
-| **Remove from Library…** | Asks for confirmation and shows the full path. Confirming clears the entry, progress and flags. **The PDF stays on disk.** |
+| **Remove from Library…** | Asks for confirmation and shows the full path. Confirming clears the entry, progress, flags and cached cover. **The PDF stays on disk.** |
 
 Choose **Hide** to keep a book and its reading position out of the other collections. Choose **Remove from Library…** to forget the entry. Cancelling removal leaves everything intact. Adding a removed PDF again creates an unread entry.
 
@@ -95,6 +105,7 @@ Use the bottom slider or enter a page number to jump directly to a page. The too
 
 | Action | Shortcut or control |
 | --- | --- |
+| Open app Settings | ⌘, |
 | Return to Library | Esc |
 | Next page or layout step | →, ↓, Page Down or ⌘] |
 | Previous page or layout step | ←, ↑, Page Up or ⌘[ |
@@ -129,7 +140,7 @@ Reader Settings is a sidebar in the document window. Its preferences apply acros
 | **Page number** | Toggle the overlay showing the page, spread or current region. |
 | **Keep screen awake** | Prevent display sleep while reading. Returning to Library releases the request. |
 
-Zoom is relative to the active fit. Command-middle-click selects **Page** and adjusts zoom to compensate for panel focus, split pages and margin trimming. The resulting zoom can be below 100%. These display changes never write to the PDF.
+In **Single page** and **Spreads**, **Page** and **Smart** adjust to each page or spread as you turn. Zoom is relative to the selected fit. To see the whole page even with margin trimming or panel focus enabled, hold **⌘** and click the middle mouse button.
 
 ### Text search and Live Text
 
@@ -141,11 +152,9 @@ PDFKit can use Apple’s built-in Live Text on demand for text in PDF images. Fo
 
 Cargo launches, direct executable launches and the packaged app share `~/Library/Application Support/org.ebolax.readrichards/` for the current macOS account.
 
-- **`settings.json`** stores the normal window frame in points, the appearance under `theme`, the interface font under `font`, global reading preferences under `reader` and the last successfully opened path under `last_document`. Updates preserve unknown keys and replace the file atomically. Invalid JSON is left untouched. Older Webtoon preferences load as Continuous with Page gap off.
-- **`Covers/`** holds up to 128 first-page thumbnails, including covers of hidden books. The app also keeps up to 36 recently used covers in memory. Removing a book clears its cached cover. You can delete this folder while the app is closed to regenerate thumbnails on demand.
-- **`library.sqlite3`** stores paths, page counts and last-opened times in `documents`. The first successful Reader open of a listed PDF creates its `reading_progress` row. Progress stores a one-based page number. The `library_flags` table holds favorite and hidden status. Existing reading history appears in the Library automatically.
-
-The Library stores references to the original files. Removing a Library entry does not clear the last successful picker location. Opening an unlisted PDF from Finder or with ⌘O still updates that location and uses the same global Reader Settings.
+- **`settings.json`** stores window size and position, appearance, font, language, Reader preferences and the last opened file path.
+- **`Covers/`** stores cover thumbnails. To clear the cache, quit ReadRichards and delete only this folder. Library recreates covers as needed.
+- **`library.sqlite3`** stores file paths, reading progress, favorites and hidden status. Your PDFs stay in their original locations.
 
 ## Build and run
 
@@ -168,7 +177,7 @@ cargo run --bin readrichards -- --logs "/path/to/document.pdf"
 cargo run -v --bin readrichards -- --logs
 ```
 
-The last command also enables verbose Cargo output. The environment override `READRICHARDS_RAW_LOGS=1` still works. Tests, direct executable launches and packaged apps bypass the runner’s redirection. The runner controls terminal output only. It leaves Live Text, PDF permissions and decoding behavior unchanged.
+The last command also enables verbose Cargo output. You can also set `READRICHARDS_RAW_LOGS=1` to show application logs.
 
 ### Development checks
 
@@ -180,9 +189,17 @@ cargo build --locked --bin readrichards
 cargo test --locked
 ```
 
-The [AppKit smoke test](src/smoke.rs) needs a graphical macOS session. It creates temporary PDFs, settings and a database. It exercises Library import, duplicate paths, removal, shortcuts, mouse gestures, reading layouts, search, document replacement and page restoration. The invalid-file test can trigger a Core Graphics diagnostic. Check the test result and exit status. Ordinary launches use your real settings and Library.
+The [AppKit smoke test](src/smoke.rs) requires a graphical macOS session and uses temporary PDFs, settings and a database. The invalid-file test can produce a Core Graphics warning even when the test passes.
 
-The [Library](src/library.rs) and [Reader](src/reader.rs) share the [application window](src/window.rs). The [PDFKit backend](src/reader/pdf.rs) implements the [document interface](src/reader/document.rs). [Storage](src/storage.rs) manages settings and reading history.
+### Sample documents
+
+The [samples/](samples/) folder contains documents for manual testing. Press **⌘O** and choose [sample.pdf](samples/sample.pdf) to try the Reader without adding the file to your Library. Only PDFs are currently supported.
+
+### Interface translations
+
+The [English](locales/en.json) and [Turkish](locales/tr.json) translations are bundled with the app. When editing them, keep the same keys and named placeholders such as `{page}` and `{total}`. Run `cargo test --locked` to check both files, then rebuild the app.
+
+To add a language, translate a copy of the English catalog in `locales/`, add its display name to each catalog and register it in [src/i18n.rs](src/i18n.rs).
 
 ## Local packaging
 
@@ -192,15 +209,13 @@ Run the [packaging script](scripts/build.sh) from the repository root. Rebuildin
 ./scripts/build.sh
 ```
 
-The script checks that the package versions in `Cargo.toml` and `Cargo.lock` agree, then runs a locked release build for `aarch64-apple-darwin`. For 0.2.4 it creates these outputs under `artifacts/readrichards-0.2.4-macos-aarch64/`.
+The script checks that the package versions in `Cargo.toml` and `Cargo.lock` agree, then runs a locked release build for `aarch64-apple-darwin`. It writes the following files to `artifacts/readrichards-<version>-macos-aarch64/`.
 
 - `ReadRichards.app`
-- `readrichards-0.2.4-macos-aarch64.dmg` with an Applications shortcut
-- `readrichards-0.2.4-macos-aarch64.zip` containing the app bundle
+- `readrichards-<version>-macos-aarch64.dmg` with an Applications shortcut
+- `readrichards-<version>-macos-aarch64.zip` containing the app bundle
 
-The script installs `target/aarch64-apple-darwin/release/readrichards` as `ReadRichards.app/Contents/MacOS/ReadRichards`, converts the [app icon](assets/ReadRichards.png) to ICNS and includes the MIT license, font notices and all five font licenses. The bundle identifier remains `app.readrichards.reader.appkit`.
-
-The script verifies the ad hoc signature, ARM64 architecture, ZIP and DMG. Notarization and publication are separate steps.
+The script includes the app and font licenses and verifies the ad hoc signature, ARM64 architecture and archives. Notarization and publication are separate steps.
 
 ## Version and cache maintenance
 
@@ -209,13 +224,12 @@ Run these commands from the repository root on macOS.
 ```sh
 ./scripts/set-version.sh                 # Print the current package version
 ./scripts/set-version.sh --check         # Check Cargo.toml and Cargo.lock
-# ./scripts/set-version.sh 0.2.5         # Example version change
 ./scripts/target-diet.sh --report        # Estimate eligible cache size
 ./scripts/target-diet.sh --dry-run       # List candidates without deleting files
 ./scripts/target-diet.sh --keep 2        # Prune older copies, retaining two per group
 ```
 
-The version script accepts prereleases such as `0.2.5-beta.1`. It updates Cargo.toml and Cargo.lock using the local Cargo cache. Run `cargo fetch --locked` first if that cache is empty. Run `./scripts/build.sh` separately to package the new version.
+To update `Cargo.toml` and `Cargo.lock` together, pass a version or prerelease identifier to `./scripts/set-version.sh`. The script uses the local Cargo cache. Run `cargo fetch --locked` first if that cache is empty. Run `./scripts/build.sh` separately to build the app and archives.
 
 Stop builds before pruning. Without arguments, the cache script deletes older copies and keeps the newest hash per group plus entries written within two minutes. Use `--all` to delete the entire debug and release profiles, including the Apple Silicon target profiles. Both preview flags work with `--all`. Packages in `artifacts/` are preserved.
 
@@ -235,4 +249,4 @@ ReadRichards embeds five unmodified variable fonts from Google Fonts under the S
 | DM Sans | [Google Fonts](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/dmsans) | [DMSans-OFL.txt](assets/DMSans/OFL.txt) |
 | Outfit | [Google Fonts](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/outfit) | [Outfit-OFL.txt](assets/Outfit/OFL.txt) |
 
-The packaging script copies [Font-Notices.txt](assets/Font-Notices.txt) and all five original license texts into `ReadRichards.app/Contents/Resources/`. The notices preserve the copyright statements from the TTF metadata, including the dates that differ from the Inter and Manrope license files. When distributing a standalone executable, include these six files alongside the MIT license.
+The packaging script copies [Font-Notices.txt](assets/Font-Notices.txt) and all five original license texts into `ReadRichards.app/Contents/Resources/`. When distributing a standalone executable, include these six files alongside the MIT license.

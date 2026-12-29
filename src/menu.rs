@@ -1,3 +1,4 @@
+use crate::i18n::t;
 use crate::{Delegate, Reader};
 use objc2::{MainThreadOnly, runtime::Sel, sel};
 use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem};
@@ -42,21 +43,27 @@ pub(super) fn install(app: &NSApplication, delegate: &Delegate, reader: Option<&
     let main = submenu(&bar, "ReadRichards");
     action(
         &main,
-        "About ReadRichards",
+        t("menu.about"),
         "",
         sel!(orderFrontStandardAboutPanel:),
         None,
     );
     main.addItem(&NSMenuItem::separatorItem(app.mtm()));
-    action(&main, "Settings…", ",", sel!(showSettings:), Some(delegate));
+    action(
+        &main,
+        t("menu.settings"),
+        ",",
+        sel!(showSettings:),
+        Some(delegate),
+    );
     main.addItem(&NSMenuItem::separatorItem(app.mtm()));
-    action(&main, "Hide ReadRichards", "h", sel!(hide:), None);
-    action(&main, "Quit ReadRichards", "q", sel!(terminate:), None);
+    action(&main, t("menu.hide"), "h", sel!(hide:), None);
+    action(&main, t("menu.quit"), "q", sel!(terminate:), None);
 
-    let file = submenu(&bar, "File");
+    let file = submenu(&bar, t("menu.file"));
     action(
         &file,
-        "Open Document…",
+        t("menu.open"),
         "o",
         sel!(chooseDocument:),
         Some(delegate),
@@ -64,7 +71,7 @@ pub(super) fn install(app: &NSApplication, delegate: &Delegate, reader: Option<&
     if reader.is_none() {
         action(
             &file,
-            "Add to Library…",
+            t("menu.add"),
             "O",
             sel!(addToLibrary:),
             Some(delegate),
@@ -72,26 +79,26 @@ pub(super) fn install(app: &NSApplication, delegate: &Delegate, reader: Option<&
     } else {
         action(
             &file,
-            "Back to Library",
+            t("menu.back"),
             "\u{1b}",
             sel!(returnToLibrary:),
             Some(delegate),
         );
     }
-    action(&file, "Close Window", "w", sel!(performClose:), None);
+    action(&file, t("menu.close"), "w", sel!(performClose:), None);
 
-    let edit = submenu(&bar, "Edit");
-    action(&edit, "Cut", "x", sel!(cut:), None);
-    action(&edit, "Copy", "c", sel!(copy:), None);
-    action(&edit, "Paste", "v", sel!(paste:), None);
-    action(&edit, "Select All", "a", sel!(selectAll:), None);
+    let edit = submenu(&bar, t("menu.edit"));
+    action(&edit, t("menu.cut"), "x", sel!(cut:), None);
+    action(&edit, t("menu.copy"), "c", sel!(copy:), None);
+    action(&edit, t("menu.paste"), "v", sel!(paste:), None);
+    action(&edit, t("menu.select"), "a", sel!(selectAll:), None);
 
     let target = reader.map(|r| r.as_ref() as &objc2::runtime::AnyObject);
     let caps = reader.map(Reader::capabilities).unwrap_or_default();
     if caps.selection {
         action(
             &edit,
-            "Select Page Text",
+            t("menu.pageText"),
             "A",
             sel!(selectPageText:),
             target,
@@ -99,42 +106,54 @@ pub(super) fn install(app: &NSApplication, delegate: &Delegate, reader: Option<&
     }
     if caps.search {
         edit.addItem(&NSMenuItem::separatorItem(app.mtm()));
-        action(&edit, "Find…", "f", sel!(focusSearch:), target);
-        action(&edit, "Find Next", "g", sel!(nextMatch:), target);
-        action(&edit, "Find Previous", "G", sel!(previousMatch:), target);
+        action(&edit, t("menu.find"), "f", sel!(focusSearch:), target);
+        action(&edit, t("menu.next"), "g", sel!(nextMatch:), target);
+        action(&edit, t("menu.previous"), "G", sel!(previousMatch:), target);
         if caps.selection {
             action(
                 &edit,
-                "Use Selection for Find",
+                t("menu.selection"),
                 "e",
                 sel!(findSelection:),
                 target,
             );
         }
-        action(&edit, "Clear Search", "", sel!(clearSearch:), target);
+        action(&edit, t("menu.clear"), "", sel!(clearSearch:), target);
     }
 
-    let go = submenu(&bar, "Go");
-    action(&go, "Previous Page", "[", sel!(previousPage:), target);
-    action(&go, "Next Page", "]", sel!(nextPage:), target);
-    action(&go, "First Page", "", sel!(firstPage:), target);
-    action(&go, "Last Page", "", sel!(lastPage:), target);
-    action(&go, "Go to Page…", "l", sel!(focusPage:), target);
+    let go = submenu(&bar, t("menu.go"));
+    action(
+        &go,
+        t("menu.previousPage"),
+        "[",
+        sel!(previousPage:),
+        target,
+    );
+    action(&go, t("menu.nextPage"), "]", sel!(nextPage:), target);
+    action(&go, t("menu.first"), "", sel!(firstPage:), target);
+    action(&go, t("menu.last"), "", sel!(lastPage:), target);
+    action(&go, t("menu.jump"), "l", sel!(focusPage:), target);
 
-    let view = submenu(&bar, "View");
-    action(&view, "Zoom In", "=", sel!(zoomIn:), None);
-    action(&view, "Zoom Out", "-", sel!(zoomOut:), None);
+    let view = submenu(&bar, t("menu.view"));
+    action(&view, t("menu.zoomIn"), "=", sel!(zoomIn:), None);
+    action(&view, t("menu.zoomOut"), "-", sel!(zoomOut:), None);
     action(
         &view,
-        "Toggle Full Screen",
+        t("menu.fullscreen"),
         "",
         sel!(toggleFullScreen:),
         None,
     );
 
-    let window = submenu(&bar, "Window");
-    action(&window, "Minimize", "m", sel!(performMiniaturize:), None);
-    action(&window, "Zoom", "", sel!(performZoom:), None);
+    let window = submenu(&bar, t("menu.window"));
+    action(
+        &window,
+        t("menu.minimize"),
+        "m",
+        sel!(performMiniaturize:),
+        None,
+    );
+    action(&window, t("menu.zoom"), "", sel!(performZoom:), None);
     app.setWindowsMenu(Some(&window));
     app.setMainMenu(Some(&bar));
 }

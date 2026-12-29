@@ -1,4 +1,5 @@
 //! AppKit storage is independent of the executable name and bundle identifier.
+use crate::i18n::{Language, t, text};
 use crate::{fonts::Typeface, reader::layout::Preferences, settings::Theme};
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, params};
@@ -49,7 +50,7 @@ pub struct Storage {
 impl Storage {
     #[cfg(not(test))]
     pub fn for_user() -> Result<Self> {
-        let home = std::env::home_dir().context("Missing user home directory")?;
+        let home = std::env::home_dir().context(t("error.home"))?;
         Self::open(&home.join("Library/Application Support/org.ebolax.readrichards"))
     }
 
@@ -59,7 +60,10 @@ impl Storage {
         db.busy_timeout(Duration::from_millis(500))?;
         db.pragma_update(None, "foreign_keys", true)?;
         let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        ensure!(version <= 1, "Unsupported library schema {version}");
+        ensure!(
+            version <= 1,
+            text("error.schema", &[("version", version.to_string())])
+        );
         if version == 0 {
             db.execute_batch(
                 "
@@ -131,7 +135,7 @@ impl Storage {
                 VALUES (?1,?2,'') ON CONFLICT(path) DO NOTHING",
             )?;
             for (path, pages) in documents {
-                let path = path.to_str().context("Document path is not UTF-8")?;
+                let path = path.to_str().context(t("error.path"))?;
                 added += insert.execute(params![path, pages])?;
             }
         }
@@ -141,7 +145,7 @@ impl Storage {
 
     pub fn remove_document(&self, id: i64, path: &Path) -> Result<()> {
         // Foreign keys remove progress and flags in the same statement.
-        let path = path.to_str().context("Document path is not UTF-8")?;
+        let path = path.to_str().context(t("error.path"))?;
         self.db.execute(
             "DELETE FROM documents WHERE id=?1 AND path=?2",
             params![id, path],
@@ -158,10 +162,27 @@ impl Storage {
 
     fn settings(&self) -> Result<Settings> {
         match fs::read(&self.settings) {
-            Ok(bytes) => serde_json::from_slice(&bytes).context("Invalid settings.json"),
+            Ok(bytes) => serde_json::from_slice(&bytes).context(t("error.json")),
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(Settings::default()),
             Err(e) => Err(e.into()),
         }
+    }
+
+    pub fn language(&self) -> Result<Language> {
+        Ok(self
+            .settings()?
+            .extra
+            .remove("language")
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default())
+    }
+
+    pub fn save_language(&self, language: Language) -> Result<()> {
+        let mut settings = self.settings()?;
+        settings
+            .extra
+            .insert("language".into(), serde_json::to_value(language)?);
+        self.write_settings(&settings)
     }
 
     pub fn typeface(&self) -> Result<Typeface> {
@@ -248,9 +269,7 @@ impl Storage {
             .extra
             .entry("reader")
             .or_insert_with(|| serde_json::json!({}));
-        let map = reader
-            .as_object_mut()
-            .context("Invalid reader preferences")?;
+        let map = reader.as_object_mut().context(t("error.preferences"))?;
         map.extend(serde_json::to_value(prefs)?.as_object().unwrap().clone());
         self.write_settings(&settings)
     }
@@ -263,7 +282,7 @@ impl Storage {
     }
 
     pub fn contains_document(&self, path: &Path) -> Result<bool> {
-        let path = path.to_str().context("Document path is not UTF-8")?;
+        let path = path.to_str().context(t("error.path"))?;
         Ok(self.db.query_row(
             "SELECT EXISTS(SELECT 1 FROM documents WHERE path=?1)",
             [path],
@@ -282,7 +301,7 @@ impl Storage {
         pages: usize,
         current: Option<usize>,
     ) -> Result<Progress> {
-        let path = path.to_str().context("Document path is not UTF-8")?;
+        let path = path.to_str().context(t("error.path"))?;
         let tx = self.db.unchecked_transaction()?;
         let id: i64 = tx.query_row(
             "INSERT INTO documents(path, page_count, last_opened_at) VALUES (?1, ?2, strftime('%Y-%m-%d %H:%M:%f','now'))
@@ -360,17 +379,20 @@ impl Storage {
         let folder = tmp.path().join("Örnek Kitaplar");
         fs::create_dir(&folder)?;
         let last = folder.join("Sample document.pdf");
+        assert_eq!(store.language()?, Language::En);
+        store.save_language(Language::Tr)?;
         assert_eq!(store.theme()?, Theme::System);
-        assert_eq!(store.typeface()?, Typeface::Manrope);
-        store.save_typeface(Typeface::System)?;
+        assert_eq!(store.typeface()?, Typeface::System);
+        store.save_typeface(Typeface::Manrope)?;
         store.save_theme(Theme::Light)?;
         store.save_last_document(&last)?;
         store.save_reader(prefs)?;
         store.save_frame(frame)?;
         assert_eq!(store.settings()?.extra["reader"]["extra"], 5);
         assert_eq!(store.settings()?.extra["future"], true);
+        assert_eq!(Self::open(&root)?.language()?, Language::Tr);
         assert_eq!(Self::open(&root)?.theme()?, Theme::Light);
-        assert_eq!(Self::open(&root)?.typeface()?, Typeface::System);
+        assert_eq!(Self::open(&root)?.typeface()?, Typeface::Manrope);
         let path = Path::new("/library/document.pdf");
         store.open_document(path, 5)?.save(4)?;
         drop(store);
@@ -436,6 +458,7 @@ impl Storage {
         fs::write(&store.settings, "{invalid")?;
         assert!(store.save_frame(frame).is_err());
         assert!(store.save_theme(Theme::Dark).is_err());
+        assert!(store.save_language(Language::En).is_err());
         assert!(store.save_typeface(Typeface::System).is_err());
         assert!(store.save_reader(prefs).is_err());
         assert!(store.save_last_document(&last).is_err());

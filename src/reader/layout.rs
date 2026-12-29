@@ -100,12 +100,9 @@ impl Layout {
             ..self.prefs
         }
     }
-    pub fn scale(self, viewport: NSSize, mut page: NSSize) -> f64 {
-        if self.rotate {
-            std::mem::swap(&mut page.width, &mut page.height);
-        }
-        let width = (viewport.width - self.gap()) / page.width.max(1.);
-        let height = (viewport.height - self.gap()) / page.height.max(1.);
+    pub fn scale(self, viewport: NSSize, page: NSSize) -> f64 {
+        let width = viewport.width / page.width.max(1.);
+        let height = viewport.height / page.height.max(1.);
         let base = match self.prefs.fit {
             Fit::Width => width,
             Fit::Height => height,
@@ -113,7 +110,7 @@ impl Layout {
             Fit::Smart if self.steps == 2 || self.continuous() => width,
             Fit::Smart | Fit::Page => width.min(height),
         };
-        (base * self.magnification() * f64::from(self.prefs.zoom) / 100.).max(0.001)
+        (base * self.magnification() * (f64::from(self.prefs.zoom) / 100.)).max(0.001)
     }
     // Fractions measured from the top left, in display order.
     pub fn center(self) -> (f64, f64) {
