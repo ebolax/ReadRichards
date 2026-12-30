@@ -239,9 +239,6 @@ impl Canvas {
         {
             self.scrollRectToVisible(target);
         }
-        if let Some(window) = self.window() {
-            window.makeFirstResponder(Some(self));
-        }
         self.setNeedsDisplay(true);
     }
 
@@ -571,17 +568,21 @@ impl DocumentReader for Paged {
         let Some(reader) = s.controller.borrow().as_ref().and_then(Weak::load) else {
             return;
         };
+        let focus_result = reader.ivars().controls.search.currentEditor().is_none();
         match &s.content {
             Content::Text(text) => {
                 if let Some((page, range)) = text.hit(index) {
                     reader.render(page + 1);
-                    text.select(page, range);
+                    text.select(page, range, focus_result);
                 }
             }
             Content::Ebook(book) => {
                 if let Some(page) = book.select_match(index) {
                     reader.render(page + 1);
                     self.canvas.reveal_ebook_selection(book, page);
+                    if focus_result {
+                        reader.focus_document();
+                    }
                 }
             }
             Content::Comic(_) => {}

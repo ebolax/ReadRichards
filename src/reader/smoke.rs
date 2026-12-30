@@ -397,8 +397,7 @@ impl Reader {
             c.search.setStringValue(&NSString::from_str(text));
             send(sel!(submitSearch:));
         };
-        search("reader");
-        wait_for(|| !s.document.searching());
+        self.check_search_keys("reader");
         // AppKit can emit more than one text run per label on some macOS versions.
         let text = unsafe { document.string().unwrap() }.to_string();
         let total = text.to_lowercase().matches("reader").count();
@@ -815,6 +814,65 @@ impl Reader {
         assert_eq!(doc.selected_text().as_deref(), Some(expected));
     }
 
+    fn check_search_keys(&self, query: &str) {
+        use objc2_app_kit::{NSApplication, NSEventModifierFlags as Flags};
+        let s = self.ivars();
+        let field = &s.controls.search;
+        let window = field.window().unwrap();
+        let app = NSApplication::sharedApplication(self.mtm());
+        let press = |key: &str, flags, code| {
+            crate::smoke::press_key(&app, &window, &NSString::from_str(key), flags, code);
+        };
+        // Exercise the live field editor, including edits after a failed search.
+        field.setStringValue(&NSString::from_str("zzzzzzzzzz"));
+        press("f", Flags::Command, 3);
+        for _ in 0..2 {
+            press("\r", Flags::empty(), 36);
+            wait_for(|| !s.document.searching());
+            assert_eq!(s.document.match_count(), 0);
+            assert!(field.currentEditor().is_some());
+        }
+        press("f", Flags::Command, 3);
+        let editor = field.currentEditor().unwrap();
+        editor.replaceCharactersInRange_withString(
+            editor.selectedRange(),
+            &NSString::from_str(query),
+        );
+        press("\r", Flags::empty(), 36);
+        wait_for(|| !s.document.searching());
+        let total = s.document.match_count();
+        assert!(total >= 2);
+        let check = |position| {
+            assert!(
+                field.currentEditor().is_some(),
+                "lost focus on {query} result {position}"
+            );
+            assert_eq!(field.stringValue().to_string(), query);
+            assert_eq!(
+                s.controls.status.stringValue().to_string(),
+                format!("{position} / {total}")
+            );
+        };
+        check(1);
+        press("\r", Flags::empty(), 36);
+        check(2);
+        press("\r", Flags::Shift, 36);
+        check(1);
+        press("\r", Flags::Shift, 36);
+        check(total);
+        press("\u{3}", Flags::NumericPad, 76);
+        check(1);
+        press("g", Flags::Command, 5);
+        check(2);
+        press("G", Flags::Command | Flags::Shift, 5);
+        check(1);
+        press("\u{1b}", Flags::empty(), 53);
+        assert!(field.currentEditor().is_none());
+        assert!(s.document.view().window().is_some());
+        assert_eq!(field.stringValue().to_string(), query);
+        assert_eq!(s.document.match_count(), total);
+    }
+
     pub(crate) fn check_text_documents(&self, count: usize, format: &str) {
         let s = self.ivars();
         let doc = &s.document;
@@ -863,7 +921,7 @@ impl Reader {
             s.controls.search.setStringValue(&NSString::from_str(text));
             self.find(false);
         };
-        query(repeated);
+        self.check_search_keys(repeated);
         assert!(doc.match_count() > 1);
         assert_eq!(
             doc.selected_text().unwrap().to_lowercase(),

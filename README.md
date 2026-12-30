@@ -89,7 +89,7 @@ ReadRichards opens to **Home**. Choose how you want to read a document.
 
 You can also drag files from Finder. Drop one or more documents onto **Library** to add them without opening them. In **Reader**, drop a single document to replace the current one. A book already in your Library resumes at its saved page. An unlisted file stays out of the Library unless you click **Add to Library**. Dropping multiple files onto Reader leaves the current document open.
 
-Press **Esc** to return to your Library. Closing the main window quits the app.
+Press **Esc** to return to your Library. If the document search field has focus, the first **Esc** returns focus to the document. Closing the main window quits the app.
 
 For example, open a comic with ⌘O, turn to page 3 and click **Add to Library**. Press Esc, then double-click its cover. Reader opens on page 3.
 
@@ -208,7 +208,7 @@ Choose a mode in the toolbar or in **Reader Settings**. Use the page slider or p
 | Action | Shortcut or control |
 | --- | --- |
 | Open app Settings | ⌘, |
-| Return to Library | Esc |
+| Return to Library | Esc (twice when the document search field has focus) |
 | Next page or layout step | →, ↓, Page Down or ⌘] |
 | Previous page or layout step | ←, ↑, Page Up or ⌘[ |
 | Jump to a page | ⌘L, enter the page number and press Return |
@@ -221,7 +221,9 @@ Choose a mode in the toolbar or in **Reader Settings**. Use the page slider or p
 | Copy selected text | ⌘C |
 | Search the document | ⌘F, type a query and press Return |
 | Search for selected text | ⌘E |
+| Next or previous match while editing the search field | Return or ⇧Return (also works with keypad Enter) |
 | Next or previous match | ⌘G or ⇧⌘G, or the down and up buttons |
+| Leave the search field and keep the results | Esc |
 | Clear results | **Edit → Clear Search** or the search field’s clear button |
 
 The navigation keys keep their directions in right-to-left mode. For example, **→** still advances to the next page or spread. When you’re typing in a search or page field, the arrow keys move the cursor.
@@ -245,7 +247,11 @@ Reader preferences apply across documents and launches. Each Library book keeps 
 
 ### Text search and Live Text
 
-Press **⌘F** in a PDF, DOC, DOCX, ODT, EPUB, MOBI, AZW3, RTF or TXT document, enter a word or phrase and press Return. Search ignores case and highlights matches. Use **⌘G** and **⇧⌘G** to move between results. Navigation wraps at either end. In PDFs, a plus sign after the result count means the search is still running.
+Press **⌘F** in a PDF, DOC, DOCX, ODT, EPUB, MOBI, AZW3, RTF or TXT document, enter a word or phrase and press Return. Search ignores case and highlights matches. The search field keeps focus so you can edit your query, press **Return** again for the next match or **⇧Return** for the previous one. Keypad Enter works the same way.
+
+With ten matches, the counter starts at `1 / 10`. Press **⇧Return** to wrap to `10 / 10`, then **Return** to go back to `1 / 10`. In PDFs, a plus sign after the result count means the search is still running.
+
+Press **Esc** to return focus to the document. Your search text and highlights stay visible. **⌘G** and **⇧⌘G** still move between matches. Press **Esc** again to return to the Library.
 
 **Live Text is available only in PDFs.** Depending on the scan, you may be able to search for a printed word even when the page has no embedded text. In DOC, DOCX, ODT, EPUB, MOBI, AZW3, RTF and TXT files, search covers only imported text. For example, a word in an ODT paragraph is searchable, but the same word inside an embedded image is not.
 

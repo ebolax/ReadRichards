@@ -113,7 +113,7 @@
   "reader.jumpHint": "Go to page (⌘L)",
   "reader.total": "of {count}",
   "reader.search": "Find in Document",
-  "reader.searchHint": "Press Return to search (⌘F)",
+  "reader.searchHint": "⌘F to search · Return for next · ⇧Return for previous · Esc to focus the document",
   "reader.previousMatch": "Previous match",
   "reader.nextMatch": "Next match",
   "reader.settings": "Reader Settings",

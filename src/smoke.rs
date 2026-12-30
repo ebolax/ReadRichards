@@ -223,6 +223,8 @@ pub(super) fn run(app: &NSApplication, delegate: &Delegate) {
     check_appearance(app, delegate, window);
     assert!(unsafe { app.sendAction_to_from(objc2::sel!(focusSearch:), Some(&direct), None) });
     press_escape(app, window);
+    assert!(delegate.ivars().reader.borrow().is_some());
+    press_escape(app, window);
     assert!(delegate.ivars().reader.borrow().is_none());
     let storage = &delegate.ivars().storage;
     assert!(storage.entries().unwrap().is_empty());

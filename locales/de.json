@@ -113,7 +113,7 @@
   "reader.jumpHint": "Gehe zu Seite (⌘L)",
   "reader.total": "von {count}",
   "reader.search": "Im Dokument suchen",
-  "reader.searchHint": "Zum Suchen den Zeilenschalter drücken (⌘F)",
+  "reader.searchHint": "⌘F zum Suchen · Eingabetaste für den nächsten Treffer · ⇧Eingabetaste für den vorherigen · Esc zum Dokument",
   "reader.previousMatch": "Vorheriger Treffer",
   "reader.nextMatch": "Nächster Treffer",
   "reader.settings": "Leseeinstellungen",

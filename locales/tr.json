@@ -113,7 +113,7 @@
   "reader.jumpHint": "Sayfaya git (⌘L)",
   "reader.total": "/ {count}",
   "reader.search": "Belgede Ara",
-  "reader.searchHint": "Aramak için Return tuşuna basın (⌘F)",
+  "reader.searchHint": "⌘F ile ara · Enter ile sonraki, ⇧Enter ile önceki sonuca git · Esc ile belgeye dön",
   "reader.previousMatch": "Önceki sonuç",
   "reader.nextMatch": "Sonraki sonuç",
   "reader.settings": "Okuma Ayarları",

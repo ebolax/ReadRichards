@@ -426,16 +426,15 @@ impl Reader {
         event: &objc2_app_kit::NSEvent,
     ) -> bool {
         use objc2_app_kit::{
-            NSDownArrowFunctionKey as DOWN, NSEventModifierFlags as Flags,
+            NSCarriageReturnCharacter as RETURN, NSDownArrowFunctionKey as DOWN,
+            NSEnterCharacter as ENTER, NSEventModifierFlags as Flags,
             NSLeftArrowFunctionKey as LEFT, NSPageDownFunctionKey as PAGE_DOWN,
-            NSPageUpFunctionKey as PAGE_UP, NSRightArrowFunctionKey as RIGHT,
-            NSUpArrowFunctionKey as UP,
+            NSPageUpFunctionKey as PAGE_UP, NSRightArrowFunctionKey as RIGHT, NSTextInputClient,
+            NSTextView, NSUpArrowFunctionKey as UP,
         };
         // Arrow and paging keys can carry Function and NumericPad on macOS.
-        if event
-            .modifierFlags()
-            .intersects(Flags::Command | Flags::Control | Flags::Option | Flags::Shift)
-        {
+        let flags = event.modifierFlags();
+        if flags.intersects(Flags::Command | Flags::Control | Flags::Option) {
             return false;
         }
         let Some(chars) = event
@@ -444,7 +443,28 @@ impl Reader {
         else {
             return false;
         };
-        let forward = match u32::from(chars.characterAtIndex(0)) {
+        let key = u32::from(chars.characterAtIndex(0));
+        let shift = flags.contains(Flags::Shift);
+        // Handle Return before AppKit ends field editing. Let input methods
+        // commit or cancel marked text without triggering a search.
+        if let Some(editor) = self.ivars().controls.search.currentEditor() {
+            if editor
+                .downcast_ref::<NSTextView>()
+                .is_some_and(|view| view.hasMarkedText())
+            {
+                return false;
+            }
+            match key {
+                RETURN | ENTER => self.find(shift),
+                0x1b if !shift => self.focus_document(),
+                _ => return false,
+            }
+            return true;
+        }
+        if shift {
+            return false;
+        }
+        let forward = match key {
             RIGHT | DOWN | PAGE_DOWN => true,
             LEFT | UP | PAGE_UP => false,
             _ => return false,

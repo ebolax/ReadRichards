@@ -249,21 +249,23 @@ impl TextDocument {
         paper.setHidden(false);
     }
 
-    pub fn select(&self, index: usize, range: NSRange) -> bool {
+    pub fn select(&self, index: usize, range: NSRange, focus: bool) -> bool {
         let Some((_, text)) = self.pages[index].view.get() else {
             return false;
         };
         let Some(window) = text.window() else {
             return false;
         };
-        window.makeFirstResponder(Some(text));
+        if focus {
+            window.makeFirstResponder(Some(text));
+        }
         text.setSelectedRange(range);
         text.scrollRangeToVisible(range);
         true
     }
 
     pub fn select_page(&self, index: usize) -> bool {
-        self.select(index, self.pages[index].range)
+        self.select(index, self.pages[index].range, true)
     }
 
     pub fn selected_text(&self) -> Option<String> {

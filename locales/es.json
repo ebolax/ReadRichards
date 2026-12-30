@@ -113,7 +113,7 @@
   "reader.jumpHint": "Ir a la página (⌘L)",
   "reader.total": "de {count}",
   "reader.search": "Buscar en el documento",
-  "reader.searchHint": "Pulsa Retorno para buscar (⌘F)",
+  "reader.searchHint": "⌘F para buscar · Retorno para avanzar · ⇧Retorno para retroceder · Esc para volver al documento",
   "reader.previousMatch": "Resultado anterior",
   "reader.nextMatch": "Resultado siguiente",
   "reader.settings": "Ajustes de lectura",
