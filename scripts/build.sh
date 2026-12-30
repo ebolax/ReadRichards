@@ -83,6 +83,7 @@ cat > "$contents/Info.plist" <<PLIST
       <array>
         <string>org.oasis-open.opendocument.text</string>
         <string>org.idpf.epub-container</string>
+        <string>com.mobipocket.mobi</string>
         <string>public.rtf</string>
         <string>public.plain-text</string>
       </array>
@@ -90,6 +91,16 @@ cat > "$contents/Info.plist" <<PLIST
   </array>
   <key>UTImportedTypeDeclarations</key>
   <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>com.mobipocket.mobi</string>
+      <key>UTTypeDescription</key><string>Mobipocket ebook</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key><array><string>mobi</string></array>
+        <key>public.mime-type</key><string>application/x-mobipocket-ebook</string>
+      </dict>
+    </dict>
     <dict>
       <key>UTTypeIdentifier</key><string>org.ebolax.readrichards.cbz</string>
       <key>UTTypeDescription</key><string>CBZ comic book</string>

@@ -1,20 +1,11 @@
 //! Read EPUB resources in memory. XHTML is data, never a web view or a file URL.
-use super::archive;
-mod engine;
-pub(super) use engine::{Epub, PAPER};
-use objc2::rc::Retained;
-use objc2_app_kit::NSImage;
+use super::ebook::{self, Block};
 use objc2_foundation::NSSize;
 use percent_encoding::percent_decode_str;
 use quick_xml::escape::{resolve_html5_entity, resolve_xml_entity};
 use roxmltree::{Document, Node, ParsingOptions};
 use std::{collections::HashMap, fs::File, io::Read, path::Path};
 use zip::ZipArchive;
-
-enum Block {
-    Paragraph { text: String, heading: bool },
-    Picture(Retained<NSImage>, NSSize),
-}
 
 struct Book {
     zip: ZipArchive<File>,
@@ -139,20 +130,8 @@ impl Book {
 
     fn picture(&mut self, chapter: &str, src: &str) -> Option<()> {
         let bytes = self.read(&resolve(chapter, src)?, 32 << 20)?;
-        let image = archive::image(&bytes)?;
-        let rep = image.representations().firstObject()?;
-        let (w, h) = (rep.pixelsWide() as usize, rep.pixelsHigh() as usize);
-        let area = w.checked_mul(h)?;
-        if !(1..=64_000_000).contains(&area) {
-            return None;
-        }
-        self.pixels = self.pixels.checked_sub(area)?;
-        let (w, h) = (w as f64, h as f64);
-        let scale = (self.paper.width / w)
-            .min((self.paper.height - 32.) / h)
-            .min(1.);
         self.blocks
-            .push(Block::Picture(image, NSSize::new(w * scale, h * scale)));
+            .push(ebook::picture(&bytes, &mut self.pixels, self.paper)?);
         Some(())
     }
 
@@ -229,7 +208,7 @@ impl Book {
     }
 }
 
-fn import(path: &Path, paper: NSSize) -> Option<Vec<Block>> {
+pub(super) fn import(path: &Path, paper: NSSize) -> Option<Vec<Block>> {
     let metadata = path.metadata().ok()?;
     if !metadata.is_file() || metadata.len() > 512 << 20 {
         return None;
@@ -296,7 +275,6 @@ fn import(path: &Path, paper: NSSize) -> Option<Vec<Block>> {
 
 #[cfg(test)]
 pub(super) fn check_book(root: &Path) {
-    engine::check_layout();
     use std::io::Write;
     use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -338,7 +316,7 @@ pub(super) fn check_book(root: &Path) {
     zip.write_all(&std::fs::read(root.join("part/10.tif")).unwrap())
         .unwrap();
     zip.finish().unwrap();
-    let book = Epub::open(&path).unwrap();
+    let book = ebook::Ebook::open(&path, "epub").unwrap();
     let text = book.text();
     assert_eq!(
         text.lines().filter(|s| !s.is_empty()).collect::<Vec<_>>(),

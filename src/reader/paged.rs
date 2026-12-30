@@ -1,6 +1,8 @@
-//! Shared AppKit viewport for comics, EPUB and TextKit pages.
+//! Shared AppKit viewport for comics, ebooks and TextKit pages.
 mod archive;
+mod ebook;
 mod epub;
+mod mobi;
 mod text;
 use super::{
     DocumentReader, Reader, ReaderCapabilities,
@@ -32,8 +34,8 @@ fn is_text(format: &str) -> bool {
 }
 
 pub(super) fn count(path: &Path, format: &str) -> Result<usize, &'static str> {
-    if format == "epub" {
-        return Ok(epub::Epub::open(path)?.count());
+    if matches!(format, "epub" | "mobi") {
+        return Ok(ebook::Ebook::open(path, format)?.count());
     }
     if is_text(format) {
         return Ok(TextDocument::open(path, format)?.count());
@@ -44,7 +46,7 @@ pub(super) fn count(path: &Path, format: &str) -> Result<usize, &'static str> {
 enum Content {
     Comic(Book),
     Text(TextDocument),
-    Epub(Box<epub::Epub>),
+    Ebook(Box<ebook::Ebook>),
 }
 
 impl Content {
@@ -52,19 +54,27 @@ impl Content {
         match self {
             Self::Comic(book) => book.pages[index].size,
             Self::Text(_) => text::PAPER,
-            Self::Epub(_) => epub::PAPER,
+            Self::Ebook(_) => ebook::PAPER,
         }
     }
 }
 
 pub(super) fn cover(path: &Path, format: &str) -> Option<Retained<NSImage>> {
-    if format == "epub" {
-        return Some(epub::Epub::open(path).ok()?.cover());
+    if matches!(format, "epub" | "mobi") {
+        if format == "mobi"
+            && let Some(image) = mobi::cover(path)
+        {
+            return Some(thumbnail(image));
+        }
+        return Some(ebook::Ebook::open(path, format).ok()?.cover());
     }
     if is_text(format) {
         return Some(TextDocument::open(path, format).ok()?.cover());
     }
-    let image = archive::first_image(path, format)?;
+    Some(thumbnail(archive::first_image(path, format)?))
+}
+
+fn thumbnail(image: Retained<NSImage>) -> Retained<NSImage> {
     let size = image.size();
     let scale = (240. / size.width).min(320. / size.height);
     let thumb = NSImage::initWithSize(
@@ -77,7 +87,7 @@ pub(super) fn cover(path: &Path, format: &str) -> Option<Retained<NSImage>> {
         image.drawInRect(NSRect::new(NSPoint::ZERO, thumb.size()));
         thumb.unlockFocus();
     }
-    Some(thumb)
+    thumb
 }
 
 #[derive(Clone, Copy)]
@@ -119,7 +129,7 @@ define_class!(
 
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, event: &NSEvent) {
-            if !self.select_epub(event, true) {
+            if !self.select_ebook(event, true) {
                 // SAFETY: Forward other backends to the standard NSView responder.
                 unsafe { let _: () = msg_send![super(self), mouseDown: event]; }
             }
@@ -127,7 +137,7 @@ define_class!(
 
         #[unsafe(method(mouseDragged:))]
         fn mouse_dragged(&self, event: &NSEvent) {
-            if !self.select_epub(event, false) {
+            if !self.select_ebook(event, false) {
                 // SAFETY: Forward other backends to the standard NSView responder.
                 unsafe { let _: () = msg_send![super(self), mouseDragged: event]; }
             }
@@ -135,7 +145,7 @@ define_class!(
 
         #[unsafe(method(mouseUp:))]
         fn mouse_up(&self, event: &NSEvent) {
-            if let Content::Epub(book) = &self.ivars().content {
+            if let Content::Ebook(book) = &self.ivars().content {
                 book.end_drag();
             } else {
                 // SAFETY: Forward other backends to the standard NSView responder.
@@ -146,9 +156,9 @@ define_class!(
         #[unsafe(method(validateMenuItem:))]
         fn validate_menu_item(&self, item: &objc2_app_kit::NSMenuItem) -> bool {
             if item.action() == Some(sel!(copy:)) {
-                matches!(&self.ivars().content, Content::Epub(book) if book.has_selection())
+                matches!(&self.ivars().content, Content::Ebook(book) if book.has_selection())
             } else if item.action() == Some(sel!(selectAll:)) {
-                matches!(self.ivars().content, Content::Epub(_))
+                matches!(self.ivars().content, Content::Ebook(_))
             } else {
                 true
             }
@@ -156,7 +166,7 @@ define_class!(
 
         #[unsafe(method(selectAll:))]
         fn select_all(&self, _: Option<&objc2::runtime::AnyObject>) {
-            if let Content::Epub(book) = &self.ivars().content {
+            if let Content::Ebook(book) = &self.ivars().content {
                 book.select_page(self.ivars().page.get() - 1);
                 self.setNeedsDisplay(true);
             }
@@ -176,7 +186,7 @@ define_class!(
 
 impl Canvas {
     fn copy_to(&self, board: &objc2_app_kit::NSPasteboard) {
-        if let Content::Epub(book) = &self.ivars().content
+        if let Content::Ebook(book) = &self.ivars().content
             && let Some(text) = book.selected_text()
         {
             board.clearContents();
@@ -187,8 +197,8 @@ impl Canvas {
         }
     }
 
-    fn select_epub(&self, event: &NSEvent, begin: bool) -> bool {
-        let Content::Epub(book) = &self.ivars().content else {
+    fn select_ebook(&self, event: &NSEvent, begin: bool) -> bool {
+        let Content::Ebook(book) = &self.ivars().content else {
             return false;
         };
         if begin && let Some(window) = self.window() {
@@ -204,8 +214,8 @@ impl Canvas {
                 book.drag(
                     sheet.index,
                     NSPoint::new(
-                        (p.x - r.origin.x) * epub::PAPER.width / r.size.width,
-                        (p.y - r.origin.y) * epub::PAPER.height / r.size.height,
+                        (p.x - r.origin.x) * ebook::PAPER.width / r.size.width,
+                        (p.y - r.origin.y) * ebook::PAPER.height / r.size.height,
                     ),
                     begin,
                 );
@@ -216,7 +226,7 @@ impl Canvas {
         true
     }
 
-    fn reveal_epub_selection(&self, book: &epub::Epub, index: usize) {
+    fn reveal_ebook_selection(&self, book: &ebook::Ebook, index: usize) {
         let frame = self
             .ivars()
             .sheets
@@ -246,7 +256,7 @@ impl Canvas {
             {
                 continue;
             }
-            if let Content::Epub(book) = &s.content {
+            if let Content::Ebook(book) = &s.content {
                 book.draw(
                     sheet.index,
                     r,
@@ -340,7 +350,7 @@ impl Paged {
     fn text(&self) -> Option<&TextDocument> {
         match &self.canvas.ivars().content {
             Content::Text(text) => Some(text),
-            Content::Comic(_) | Content::Epub(_) => None,
+            Content::Comic(_) | Content::Ebook(_) => None,
         }
     }
 
@@ -350,8 +360,8 @@ impl Paged {
         format: &str,
         area: NSRect,
     ) -> Result<Self, &'static str> {
-        let content = if format == "epub" {
-            Content::Epub(Box::new(epub::Epub::open(path)?))
+        let content = if matches!(format, "epub" | "mobi") {
+            Content::Ebook(Box::new(ebook::Ebook::open(path, format)?))
         } else if is_text(format) {
             Content::Text(TextDocument::open(path, format)?)
         } else {
@@ -543,7 +553,7 @@ impl DocumentReader for Paged {
         }
     }
     fn search(&self, query: &str) {
-        if let Content::Epub(book) = &self.canvas.ivars().content {
+        if let Content::Ebook(book) = &self.canvas.ivars().content {
             book.search(query);
             self.canvas.setNeedsDisplay(true);
         } else if let Some(text) = self.text() {
@@ -551,7 +561,7 @@ impl DocumentReader for Paged {
         }
     }
     fn match_count(&self) -> usize {
-        if let Content::Epub(book) = &self.canvas.ivars().content {
+        if let Content::Ebook(book) = &self.canvas.ivars().content {
             return book.match_count();
         }
         self.text().map_or(0, TextDocument::match_count)
@@ -568,17 +578,17 @@ impl DocumentReader for Paged {
                     text.select(page, range);
                 }
             }
-            Content::Epub(book) => {
+            Content::Ebook(book) => {
                 if let Some(page) = book.select_match(index) {
                     reader.render(page + 1);
-                    self.canvas.reveal_epub_selection(book, page);
+                    self.canvas.reveal_ebook_selection(book, page);
                 }
             }
             Content::Comic(_) => {}
         }
     }
     fn select_page_text(&self) -> bool {
-        if let Content::Epub(book) = &self.canvas.ivars().content {
+        if let Content::Ebook(book) = &self.canvas.ivars().content {
             let selected = book.select_page(self.page() - 1);
             self.canvas.setNeedsDisplay(true);
             return selected;
@@ -587,7 +597,7 @@ impl DocumentReader for Paged {
             .is_some_and(|text| text.select_page(self.page() - 1))
     }
     fn selected_text(&self) -> Option<String> {
-        if let Content::Epub(book) = &self.canvas.ivars().content {
+        if let Content::Ebook(book) = &self.canvas.ivars().content {
             return book.selected_text();
         }
         self.text()?.selected_text()
@@ -603,7 +613,7 @@ impl DocumentReader for Paged {
         match &self.canvas.ivars().content {
             Content::Comic(book) => book.pages.len(),
             Content::Text(text) => text.count(),
-            Content::Epub(book) => book.count(),
+            Content::Ebook(book) => book.count(),
         }
     }
     fn page(&self) -> usize {
@@ -744,7 +754,9 @@ pub(super) fn check_archive(mtm: MainThreadMarker) {
     for name in ["part/._1.jpg", "__MACOSX/0.jpg", "ComicInfo.xml", "bad.jpg"] {
         fs::write(root.join(name), b"metadata").unwrap();
     }
+    ebook::check_layout();
     epub::check_book(root);
+    mobi::check_book(root);
     let zip = |name: &str, files: &[&str]| {
         assert!(
             Command::new("/usr/bin/zip")
@@ -829,7 +841,7 @@ pub(super) fn check_archive(mtm: MainThreadMarker) {
 }
 
 #[cfg(test)]
-pub(super) fn check_epub_selection(view: &NSView, heading: &str) {
+pub(super) fn check_ebook_selection(view: &NSView, heading: &str) {
     use objc2_app_kit::{NSEventModifierFlags, NSEventType, NSPasteboard, NSPasteboardTypeString};
     let canvas = view.downcast_ref::<Canvas>().unwrap();
     let frame = canvas.ivars().sheets.borrow()[0].frame;
@@ -837,7 +849,7 @@ pub(super) fn check_epub_selection(view: &NSView, heading: &str) {
     let event = |kind, x: f64| {
         let point = NSPoint::new(
             frame.origin.x + x * frame.size.width,
-            frame.origin.y + 60. * frame.size.height / epub::PAPER.height,
+            frame.origin.y + 60. * frame.size.height / ebook::PAPER.height,
         );
         NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
             kind, canvas.convertPoint_toView(point, None), NSEventModifierFlags::empty(),

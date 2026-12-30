@@ -815,7 +815,7 @@ impl Reader {
         assert_eq!(doc.selected_text().as_deref(), Some(expected));
     }
 
-    pub(crate) fn check_text_documents(&self, count: usize, epub: bool) {
+    pub(crate) fn check_text_documents(&self, count: usize, format: &str) {
         let s = self.ivars();
         let doc = &s.document;
         assert!(doc.capabilities().selection && doc.capabilities().search);
@@ -828,7 +828,9 @@ impl Reader {
         self.go(1);
         doc.view().display();
         assert!(doc.select_page_text());
-        let (first, repeated, late) = if epub {
+        let (first, repeated, late) = if format == "mobi" {
+            ("Around the", "LANGUAGES", "declaração dos direitos humanos")
+        } else if format == "epub" {
             (
                 "The Complete Guide to Digital Formats",
                 "FORMATS",
@@ -838,8 +840,8 @@ impl Reader {
             ("Lorem ipsum", "LOREM", "id sapien")
         };
         assert!(doc.selected_text().unwrap().contains(first));
-        if epub {
-            paged::check_epub_selection(doc.focus_view(), first);
+        if matches!(format, "epub" | "mobi") {
+            paged::check_ebook_selection(doc.focus_view(), first);
         }
         let window = doc.view().window().unwrap();
         crate::smoke::press_key(

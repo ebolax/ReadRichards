@@ -1,5 +1,5 @@
-//! Fixed-page EPUB layout. All ranges refer to byte offsets in the same UTF-8 string.
-use super::{Block, import};
+//! Fixed-page ebook layout. All ranges refer to byte offsets in the same UTF-8 string.
+use super::{archive, epub, mobi};
 use crate::{i18n::t, window::rect};
 use cosmic_text::{
     Attrs, AttrsList, BidiParagraphs, Family, FontSystem, LayoutGlyph, ShapeLine, Shaping, Weight,
@@ -25,6 +25,26 @@ thread_local! {
     static FONTS: RefCell<FontSystem> = RefCell::new(FontSystem::new());
 }
 
+pub(super) enum Block {
+    Paragraph { text: String, heading: bool },
+    PageBreak,
+    Picture(Retained<NSImage>, NSSize),
+}
+
+pub(super) fn picture(bytes: &[u8], pixels: &mut usize, paper: NSSize) -> Option<Block> {
+    let image = archive::image(bytes)?;
+    let rep = image.representations().firstObject()?;
+    let (w, h) = (rep.pixelsWide() as usize, rep.pixelsHigh() as usize);
+    let area = w.checked_mul(h)?;
+    if !(1..=64_000_000).contains(&area) {
+        return None;
+    }
+    *pixels = pixels.checked_sub(area)?;
+    let (w, h) = (w as f64, h as f64);
+    let scale = (paper.width / w).min((paper.height - 32.) / h).min(1.);
+    Some(Block::Picture(image, NSSize::new(w * scale, h * scale)))
+}
+
 struct Line {
     top: f64,
     height: f64,
@@ -39,7 +59,7 @@ struct Page {
     pictures: Vec<(Retained<NSImage>, NSRect)>,
 }
 
-pub(crate) struct Epub {
+pub(crate) struct Ebook {
     text: String,
     pages: Vec<Page>,
     matches: RefCell<Vec<Range<usize>>>,
@@ -73,11 +93,12 @@ impl Layout {
     }
 
     fn append(&mut self, block: Block, fonts: &mut FontSystem) {
-        if !self.text.is_empty() {
+        if !self.text.is_empty() && !matches!(block, Block::PageBreak) {
             self.text.push_str("\n\n");
             self.y += 12.;
         }
         match block {
+            Block::PageBreak => self.y = HEIGHT,
             Block::Picture(image, size) => {
                 let (page, y) = self.reserve(self.text.len(), size.height);
                 page.pictures.push((
@@ -126,9 +147,14 @@ impl Layout {
     }
 }
 
-impl Epub {
-    pub fn open(path: &Path) -> Result<Self, &'static str> {
-        let blocks = import(path, NSSize::new(WIDTH, HEIGHT)).ok_or_else(|| t("error.epub"))?;
+impl Ebook {
+    pub fn open(path: &Path, format: &str) -> Result<Self, &'static str> {
+        let paper = NSSize::new(WIDTH, HEIGHT);
+        let blocks = match format {
+            "epub" => epub::import(path, paper).ok_or_else(|| t("error.epub"))?,
+            "mobi" => mobi::import(path, paper).ok_or_else(|| t("error.mobi"))?,
+            _ => return Err(t("error.format")),
+        };
         Self::from_blocks(blocks)
     }
 
@@ -259,7 +285,7 @@ pub(super) fn check_layout() {
     };
     let long = "Çizgi roman 文字 ".repeat(400);
     let book =
-        Epub::from_blocks(vec![paragraph("مرحبا"), paragraph(&long), paragraph("End")]).unwrap();
+        Ebook::from_blocks(vec![paragraph("مرحبا"), paragraph(&long), paragraph("End")]).unwrap();
     book.drag(0, NSPoint::new(PAPER.width, MARGIN), true);
     book.drag(0, NSPoint::new(0., MARGIN), false);
     book.end_drag();

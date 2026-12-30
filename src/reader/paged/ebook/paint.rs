@@ -1,6 +1,6 @@
-//! Rasterize visible EPUB pages in Rust. AppKit composites the transparent ink,
+//! Rasterize visible ebook pages in Rust. AppKit composites the transparent ink,
 //! selection overlays and embedded pictures in the shared flipped viewport.
-use super::{Epub, FONTS, MARGIN, PAPER, Page};
+use super::{Ebook, FONTS, MARGIN, PAPER, Page};
 use crate::window::rect;
 use cosmic_text::{Color, SwashCache};
 use objc2::{AnyThread, rc::Retained};
@@ -111,7 +111,7 @@ fn project(frame: NSRect, r: NSRect) -> NSRect {
     )
 }
 
-impl Epub {
+impl Ebook {
     pub fn selection_rect(&self, index: usize, frame: NSRect) -> Option<NSRect> {
         let range = self.selection.borrow();
         for line in &self.pages[index].lines {
