@@ -155,10 +155,13 @@ pub(super) fn check(d: &Delegate, sample: &NSURL) {
     };
     fn check_targets(view: &NSView) {
         for ty in view.registeredDraggedTypes().to_vec() {
-            assert!(!matches!(
-                ty.to_string().as_str(),
-                "NSFilenamesPboardType" | "public.file-url"
-            ));
+            assert!(
+                !matches!(
+                    ty.to_string().as_str(),
+                    "NSFilenamesPboardType" | "public.file-url"
+                ),
+                "Unexpected file drop target: {view:?}"
+            );
         }
         for v in view.subviews().to_vec() {
             check_targets(&v);

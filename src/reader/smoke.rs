@@ -892,6 +892,8 @@ impl Reader {
                 "ALICE",
                 "alice's evidence",
             )
+        } else if format == "djvu" {
+            ("Executive Orders", "EXECUTIVE", "proclamations")
         } else if format == "mobi" {
             ("Around the", "LANGUAGES", "declaração dos direitos humanos")
         } else if format == "epub" {
@@ -905,7 +907,9 @@ impl Reader {
         };
         assert!(doc.selected_text().unwrap().contains(first));
         if matches!(format, "epub" | "mobi" | "azw3" | "fb2") {
-            paged::check_ebook_selection(doc.focus_view(), first);
+            paged::check_canvas_selection(doc.focus_view(), first);
+        } else if format == "djvu" {
+            paged::check_canvas_selection(doc.focus_view(), "Executive");
         }
         let window = doc.view().window().unwrap();
         crate::smoke::press_key(

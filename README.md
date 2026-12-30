@@ -7,11 +7,13 @@ ReadRichards is a native document, ebook and comic reader for **Apple Silicon Ma
 <a href="https://buymeacoffee.com/ebolax" target="_blank">
   <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="45">
 </a>
-[Install](#install-with-homebrew) · [Getting started](#getting-started) · [Formats](#supported-formats) · [Library](#library) · [Reader](#reader) · [Shortcuts](#keyboard-and-mouse) · [Settings](#appearance-and-language) · [Build](#build-and-run)
+[Install](#install-with-homebrew) · [Getting started](#getting-started) · [Formats](#supported-formats) · [Library](#library) · [Reader](#reader) · [Shortcuts](#keyboard-and-mouse) · [Settings](#appearance-and-language) · [Build](#build-and-run) · [Changelog](CHANGELOG.md)
 
 ## Features
 
-- **13 formats** — Read PDF, DOC, DOCX, ODT, RTF and TXT documents, EPUB, MOBI, AZW3 and FB2 ebooks, and CBZ, CBR and CB7 comics.
+See the [1.0.0 release notes](CHANGELOG.md#100) for an overview of the first stable release.
+
+- **14 formats** — Read PDF, DjVu, DOC, DOCX, ODT, RTF and TXT documents, EPUB, MOBI, AZW3 and FB2 ebooks, and CBZ, CBR and CB7 comics.
 - **Personal library** — Browse covers, filter by filename or path, mark favorites, hide books and resume at your saved page.
 - **Drag and drop** — Drop files onto Library to add them or a single file onto Reader to open it.
 - **Four reading modes** — Read single pages or spreads, or scroll vertically or horizontally. For manga, choose right-to-left reading and split wide pages.
@@ -64,6 +66,8 @@ ReadRichards starts on **Home**. Choose where to open or add a file based on whe
 | Drop a file onto Reader | Replace the current document using the same rules as ⌘O. Dropping multiple files leaves the current document open. |
 | Click **Add to Library** in Reader | Save the open file’s path and current page. This button appears only for unlisted files. |
 
+When you add multiple files, **Adding to Library…** shows the current filename and its position in the batch. For example, `3 / 20` means ReadRichards is checking the third file. The bar advances after each file, including duplicates and unreadable files. The panel closes automatically before any import report appears.
+
 For example, open a new comic with **⌘O**, turn to page 3 and click **Add to Library**. Press **Esc**, then double-click its cover. Reader resumes on page 3.
 
 Press **Esc** to return to Library. If the search field has focus, press **Esc** once to leave the field and again to return to Library. Closing the main window quits the app.
@@ -72,11 +76,12 @@ Press **Esc** to return to Library. If the search field has focus, press **Esc**
 
 ## Supported formats
 
-You can read one local, unencrypted document at a time. All thirteen formats support the four [reading modes](#reading-modes), cover thumbnails and saved progress in the Library.
+You can read one local, unencrypted document at a time. All fourteen formats support the four [reading modes](#reading-modes), cover thumbnails and saved progress in the Library.
 
 | Format | What to expect |
 | --- | --- |
 | **PDF** | Search and select text. Copying depends on the document’s permissions. Apple’s Live Text may also recognize text in scanned pages. |
+| **DjVu** | Open a single page or a bundled multi-page `.djvu` file. Search and copy existing text when available. See [DjVu documents](#djvu-documents). |
 | **DOC, DOCX** | Read Word documents without installing Microsoft Word. Older RTF documents saved with a `.doc` extension also open directly. |
 | **ODT** | Read OpenDocument Text (`.odt`) files without installing LibreOffice. Search, select and copy text while keeping the original file unchanged. |
 | **EPUB** | Read DRM-free ebooks in chapter order, search across chapters and select text. See [EPUB books](#epub-books) for layout details. |
@@ -86,6 +91,12 @@ You can read one local, unencrypted document at a time. All thirteen formats sup
 | **RTF** | Read formatted text, including older RTF files with Turkish characters. |
 | **TXT** | A fixed-width font preserves indentation and displays markup literally. Use UTF-8 (with or without a byte order mark) or UTF-16 with a byte order mark. |
 | **CBZ, CBR, CB7** | Read comics in ZIP, RAR or 7-Zip archives without unpacking them. Pages are images, so text search, selection and copying are unavailable. |
+
+### DjVu documents
+
+ReadRichards renders the original page images. Each file must contain all its pages and resources. Indirect documents that reference separate files are unsupported. Limits are 512 MiB per file, 10,000 pages, 20,000 components, 32 million pixels per page and 8 million bytes of embedded text.
+
+Try opening [sample.djvu](samples/sample.djvu) and searching for `proclamations` with **⌘F**. Drag selection and highlights follow the text regions stored in the document, often whole words. Pages without position data may still support text search and whole-page copying. Image-only files open with search and selection disabled. ReadRichards does not perform OCR on DjVu pages.
 
 ### Page layout for Word, ODT, RTF and TXT files
 
@@ -167,6 +178,7 @@ Select a cover to see the full title, reading progress, last opened date and fil
 - **Hide** keeps a book out of the other collections while preserving its progress and favorite status. Choose **Unhide** in Hidden to bring it back.
 - **Reveal in Finder** shows the original file.
 - **Remove from Library…** asks for confirmation, then clears the book’s progress, flags and cached cover. **The file stays on disk.** Adding it again starts a new reading history.
+- **Clear Library…** at the bottom of the sidebar removes all books, including hidden books and those outside the current search. In a narrow window, use the trash icon at the end of the navigation row. The confirmation shows the total number of books and defaults to **Cancel**. **Remove All** permanently clears reading progress, favorites, hidden status and cached covers. Your files and app settings stay intact.
 
 ReadRichards identifies each book by its file path. Two files with the same name in different folders have separate reading histories. Adding a file again at the same path preserves its existing progress. When you add several files, ReadRichards skips duplicates and reports any files it couldn’t open.
 
@@ -235,7 +247,7 @@ Reader preferences apply across documents and launches. Each Library book keeps 
 
 ### Text search and Live Text
 
-In any supported document or ebook, press **⌘F**, enter a word or phrase and press **Return**. Comic archives have no text search. Search ignores case and highlights matches. The search field keeps focus so you can edit your query, press **Return** again for the next match or **⇧Return** for the previous one. Keypad Enter works the same way.
+In any supported document or ebook, press **⌘F**, enter a word or phrase and press **Return**. Comic archives and image-only DjVu files have no text search. Search ignores case and highlights matches. The search field keeps focus so you can edit your query, press **Return** again for the next match or **⇧Return** for the previous one. Keypad Enter works the same way.
 
 With ten matches, the counter starts at `1 / 10`. Press **⇧Return** to wrap to `10 / 10`, then **Return** to go back to `1 / 10`. In PDFs, a plus sign after the result count means the search is still running.
 
@@ -302,7 +314,7 @@ Press **⌘O** and choose a file from [samples/](samples/) to try Reader without
 
 | Category | Sample files |
 | --- | --- |
-| Documents | [PDF](samples/sample.pdf), [DOC](samples/sample.doc), [DOCX](samples/sample.docx), [ODT](samples/sample.odt), [RTF](samples/sample.rtf), [TXT](samples/sample.txt) |
+| Documents | [PDF](samples/sample.pdf), [DjVu](samples/sample.djvu), [DOC](samples/sample.doc), [DOCX](samples/sample.docx), [ODT](samples/sample.odt), [RTF](samples/sample.rtf), [TXT](samples/sample.txt) |
 | Ebooks | [EPUB](samples/sample.epub), [MOBI](samples/sample.mobi), [AZW3](samples/sample.azw3), [FB2](samples/sample.fb2) |
 | Comics | [CBZ](samples/sample.cbz), [CBR](samples/sample.cbr), [CB7](samples/sample.cb7) |
 
@@ -326,19 +338,21 @@ The script checks that the package versions in `Cargo.toml` and `Cargo.lock` agr
 - `readrichards-<version>-macos-aarch64.dmg` with an Applications shortcut
 - `readrichards-<version>-macos-aarch64.zip` containing the app bundle
 
-The script includes the app and font licenses and verifies the ad hoc signature, ARM64 architecture and archives. Notarization and publication are separate steps.
+The script includes the app, DjVu decoder and font licenses and verifies the ad hoc signature, ARM64 architecture and archives. Notarization and publication are separate steps.
 
-### Test another package version
+### Test a specific version
 
-For example, build the current sources with version number `0.2.1` using a temporary copy.
+For example, to build the first stable version locally, run the following command from the 1.0.0 source tree.
 
 ```sh
-./scripts/release.sh --dry-run 0.2.1
+./scripts/release.sh --dry-run 1.0.0
 ```
 
-The build includes uncommitted source changes. An older version number does not check out historical code. **Dry runs and published builds use the same output directory.** Rebuilding replaces the app, DMG and ZIP for the requested version and preserves other versions.
+A dry run builds the current working tree, including uncommitted changes. If the requested version differs from the package version, the script changes the version in a temporary copy. It leaves the original Cargo files unchanged and exits before any Git or GitHub operations.
 
-Dry runs check the package version and changelog, leave the original Cargo files unchanged and exit before any Git or GitHub operations. With `RC_REPACK=1`, the requested version must match the current package version.
+**Dry runs and published builds use the same output directory.** Rebuilding replaces the app, DMG and ZIP for the requested version and preserves other versions.
+
+A normal dry run requires one non-empty section for the requested version in [CHANGELOG.md](CHANGELOG.md). With `RC_REPACK=1`, the version must match the current package version and the script skips release notes.
 
 ## Publish a GitHub release
 
@@ -348,7 +362,9 @@ Use [release.sh](scripts/release.sh) from a clean `main` checkout with push acce
 
 Publication rejects prereleases and versions older than the current package version. If the version changes, it updates and commits `Cargo.toml` and `Cargo.lock`. It then builds the ARM64 packages, pushes `main` and the `vX.Y.Z` tag atomically to `origin`, and publishes the DMG and ZIP as the latest GitHub release. The release uses the same ad hoc signature as the local build.
 
-For 0.x releases, keep `CHANGELOG.md` empty. GitHub generates the release notes. Starting with 1.0.0, add and commit one non-empty `## X.Y.Z` section in `CHANGELOG.md` before running the script. If a push or upload fails, check GitHub for an existing release before retrying. The script can reuse a tag pointing to the same commit.
+Before publishing, add and commit exactly one non-empty `## X.Y.Z` section for the new version at the top of [CHANGELOG.md](CHANGELOG.md). The script uses the section body as the GitHub release notes. Use `###` headings within each release.
+
+If a push or upload fails, check GitHub for an existing release before retrying. The script can reuse a tag pointing to the same commit.
 
 ### Replace packages on an existing release
 
@@ -367,7 +383,7 @@ Run these checks from the repository root. They leave build artifacts intact.
 ./scripts/target-diet.sh --dry-run       # List candidates without deleting files
 ```
 
-To update `Cargo.toml` and `Cargo.lock` together, pass a complete version such as `1.0.0-beta.1` to `./scripts/set-version.sh`. The script uses the local Cargo cache. Run `cargo fetch --locked` first if the cache is empty. Run `./scripts/release.sh` separately to build the app and archives.
+To update `Cargo.toml` and `Cargo.lock` together, pass a complete version such as `1.0.1` to `./scripts/set-version.sh`. The script uses the local Cargo cache. Run `cargo fetch --locked` first if the cache is empty. Use the [local packaging command](#local-packaging) to build the app and archives without publishing.
 
 **Stop builds before pruning.** Running `./scripts/target-diet.sh` without arguments deletes older cache entries. It keeps the newest hash per group and entries written within the last two minutes. Use `--keep 2` to retain two hashes per group.
 
@@ -376,6 +392,8 @@ The `--all` option deletes the entire debug and release profiles, including the 
 ## License
 
 ReadRichards is maintained by ebolax and distributed under the [MIT License](LICENSE). The app includes a copy at `ReadRichards.app/Contents/Resources/LICENSE`.
+
+The app includes the [MIT license](assets/DjVu-LICENSE.txt) for the [djvu-rs](https://github.com/matyushkin/djvu-rs) decoder in its Resources directory.
 
 ### Interface font licenses
 

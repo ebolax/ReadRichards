@@ -113,7 +113,7 @@ fn project(frame: NSRect, r: NSRect) -> NSRect {
 
 impl Ebook {
     pub fn selection_rect(&self, index: usize, frame: NSRect) -> Option<NSRect> {
-        let range = self.selection.borrow();
+        let range = self.index.selection.borrow();
         for line in &self.pages[index].lines {
             let mut left = f32::INFINITY;
             let mut right = f32::NEG_INFINITY;
@@ -142,9 +142,9 @@ impl Ebook {
         let page = &self.pages[index];
         NSColor::whiteColor().setFill();
         NSBezierPath::fillRect(frame);
-        let hits = self.matches.borrow();
+        let hits = self.index.matches.borrow();
         let hits = &hits[hits.partition_point(|r| r.end <= page.range.start)..];
-        let selected = self.selection.borrow();
+        let selected = self.index.selection.borrow();
         let yellow = NSColor::systemYellowColor().colorWithAlphaComponent(0.45);
         let blue = NSColor::systemBlueColor().colorWithAlphaComponent(0.3);
         if !hits.is_empty() || !selected.is_empty() {

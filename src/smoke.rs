@@ -324,9 +324,10 @@ pub(super) fn run(app: &NSApplication, delegate: &Delegate) {
     press_escape(app, window);
     check_comics(app, delegate, window, dir.path());
     check_text_documents(app, delegate, window, dir.path());
+    library::check_clear(delegate, &url);
     file_drop::check(delegate, &url);
     println!(
-        "AppKit smoke test passed: DOC, DOCX, ODT, EPUB, MOBI, AZW3, FB2, RTF, TXT, CBZ, CBR, CB7, Settings, interface fonts and live language switching, last document folder, reader settings, horizontal scrolling, spreads, wide sheets, library, file drops, Escape, direct open, arrow and paging keys, mouse pan, zoom and mixed-size page fit, multi-PDF import, context menus, removal and cancellation, filters, favorites, hidden items, covers, navigation, selection, search, replacement, failed open, JSON settings and SQLite resume."
+        "AppKit smoke test passed: DjVu, DOC, DOCX, ODT, EPUB, MOBI, AZW3, FB2, RTF, TXT, CBZ, CBR, CB7, Settings, interface fonts and live language switching, last document folder, reader settings, horizontal scrolling, spreads, wide sheets, library, file drops, Escape, direct open, arrow and paging keys, mouse pan, zoom and mixed-size page fit, multi-PDF import, context menus, removal and cancellation, filters, favorites, hidden items, covers, navigation, selection, search, replacement, failed open, JSON settings and SQLite resume."
     );
 }
 
@@ -338,8 +339,8 @@ fn check_comics(
 ) {
     for panel in [delegate.open_panel(), delegate.add_panel()] {
         let types = panel.allowedContentTypes().to_vec();
-        assert_eq!(types.len(), 13);
-        for extension in ["mobi", "azw3", "fb2"] {
+        assert_eq!(types.len(), 14);
+        for extension in ["mobi", "azw3", "fb2", "djvu"] {
             assert!(types.iter().any(|ty| {
                 ty.preferredFilenameExtension()
                     .is_some_and(|ext| ext.to_string() == extension)
@@ -475,7 +476,7 @@ fn check_text_documents(
     assert!(reader::cover(&renamed).is_none());
 
     for ext in [
-        "doc", "docx", "odt", "epub", "mobi", "azw3", "fb2", "rtf", "txt",
+        "djvu", "doc", "docx", "odt", "epub", "mobi", "azw3", "fb2", "rtf", "txt",
     ] {
         let path = dir.join(format!("Document.{}", ext.to_ascii_uppercase()));
         let original = if ext == "txt" {
@@ -486,6 +487,32 @@ fn check_text_documents(
         std::fs::write(&path, &original).unwrap();
         let url = NSURL::from_file_path(&path).unwrap();
         let count = reader::page_count(&url).unwrap();
+        if ext == "djvu" {
+            assert_eq!(count, 11);
+            // Extract the first standalone page without the trailing TXTz chunk.
+            let start = original.windows(8).position(|w| w == b"DJVUINFO").unwrap() - 8;
+            let length = original[start..]
+                .windows(4)
+                .position(|w| w == b"TXTz")
+                .unwrap();
+            let mut scan = b"AT&T".to_vec();
+            scan.extend_from_slice(&original[start..start + length]);
+            scan[8..12].copy_from_slice(&((length - 8) as u32).to_be_bytes());
+            let file = dir.join("Scan.djvu");
+            std::fs::write(&file, scan).unwrap();
+            let scan = NSURL::from_file_path(file).unwrap();
+            assert_eq!(reader::page_count(&scan), Ok(1));
+            assert!(delegate.open_with_policy(&scan, LibraryPolicy::ExistingOnly));
+            let caps = delegate
+                .ivars()
+                .reader
+                .borrow()
+                .as_ref()
+                .unwrap()
+                .capabilities();
+            assert!(!caps.selection && !caps.search);
+            press_escape(app, window);
+        }
         assert!(count >= 2, "{ext}: {count} pages");
         let cover = reader::cover(&url).unwrap();
         assert!(cover.isValid() && cover.size().height <= 320.);

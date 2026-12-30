@@ -90,6 +90,14 @@ impl Covers {
         })
     }
 
+    pub(super) fn clear(&mut self) {
+        self.images.clear();
+        let dir = self.dir.clone();
+        for name in self.files().drain(..) {
+            let _ = fs::remove_file(dir.join(name));
+        }
+    }
+
     pub(super) fn remove(&mut self, id: i64) {
         let prefix = format!("cover-{id}-");
         self.images.retain(|(key, _)| !key.starts_with(&prefix));
@@ -157,4 +165,9 @@ pub(super) fn check_cache(mut entry: Entry, image: Retained<NSImage>) {
         full.remember(n.to_string(), image.clone());
     }
     assert_eq!(full.images.len(), MEMORY_LIMIT);
+    fs::write(dir.join("unrelated.tiff"), b"keep").unwrap();
+    full.clear();
+    assert!(full.images.is_empty());
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    assert!(dir.join("unrelated.tiff").exists());
 }

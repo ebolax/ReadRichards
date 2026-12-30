@@ -17,8 +17,8 @@ pub(crate) fn source(url: &NSURL) -> Result<(PathBuf, String), &'static str> {
         .unwrap_or_default()
         .to_ascii_lowercase();
     match ext.as_str() {
-        "pdf" | "doc" | "docx" | "odt" | "epub" | "mobi" | "azw3" | "fb2" | "rtf" | "txt"
-        | "cbz" | "cbr" | "cb7" => Ok((path, ext)),
+        "pdf" | "djvu" | "doc" | "docx" | "odt" | "epub" | "mobi" | "azw3" | "fb2" | "rtf"
+        | "txt" | "cbz" | "cbr" | "cb7" => Ok((path, ext)),
         _ => Err(t("error.format")),
     }
 }

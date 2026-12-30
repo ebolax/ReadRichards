@@ -1,9 +1,11 @@
-//! Shared AppKit viewport for comics, ebooks and TextKit pages.
+//! Shared AppKit viewport for DjVu, comics, ebooks and TextKit pages.
 mod archive;
+mod djvu;
 mod ebook;
 mod epub;
 mod fb2;
 mod mobi;
+mod selection;
 mod text;
 use super::{
     DocumentReader, Reader, ReaderCapabilities,
@@ -45,19 +47,39 @@ pub(super) fn count(path: &Path, format: &str) -> Result<usize, &'static str> {
     if is_text(format) {
         return Ok(TextDocument::open(path, format)?.count());
     }
+    if format == "djvu" {
+        return djvu::count(path);
+    }
     archive::count(path, format)
 }
 
 enum Content {
     Comic(Book),
+    Djvu(Box<djvu::Book>),
     Text(TextDocument),
     Ebook(Box<ebook::Ebook>),
 }
 
 impl Content {
+    fn index(&self) -> Option<&selection::Selection> {
+        match self {
+            Self::Ebook(book) => Some(&book.index),
+            Self::Djvu(book) if !book.index.text.is_empty() => Some(&book.index),
+            _ => None,
+        }
+    }
+    fn image(&self, i: usize) -> Option<Retained<NSImage>> {
+        match self {
+            Self::Comic(book) => book.image(i),
+            Self::Djvu(book) => book.image(i),
+            _ => None,
+        }
+    }
+
     fn size(&self, index: usize) -> NSSize {
         match self {
             Self::Comic(book) => book.pages[index].size,
+            Self::Djvu(book) => book.size(index),
             Self::Text(_) => text::PAPER,
             Self::Ebook(_) => ebook::PAPER,
         }
@@ -78,6 +100,9 @@ pub(super) fn cover(path: &Path, format: &str) -> Option<Retained<NSImage>> {
     }
     if is_text(format) {
         return Some(TextDocument::open(path, format).ok()?.cover());
+    }
+    if format == "djvu" {
+        return djvu::cover(path);
     }
     Some(thumbnail(archive::first_image(path, format)?))
 }
@@ -137,7 +162,7 @@ define_class!(
 
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, event: &NSEvent) {
-            if !self.select_ebook(event, true) {
+            if !self.select_text(event, true) {
                 // SAFETY: Forward other backends to the standard NSView responder.
                 unsafe { let _: () = msg_send![super(self), mouseDown: event]; }
             }
@@ -145,7 +170,7 @@ define_class!(
 
         #[unsafe(method(mouseDragged:))]
         fn mouse_dragged(&self, event: &NSEvent) {
-            if !self.select_ebook(event, false) {
+            if !self.select_text(event, false) {
                 // SAFETY: Forward other backends to the standard NSView responder.
                 unsafe { let _: () = msg_send![super(self), mouseDragged: event]; }
             }
@@ -153,7 +178,7 @@ define_class!(
 
         #[unsafe(method(mouseUp:))]
         fn mouse_up(&self, event: &NSEvent) {
-            if let Content::Ebook(book) = &self.ivars().content {
+            if let Some(book) = self.ivars().content.index() {
                 book.end_drag();
             } else {
                 // SAFETY: Forward other backends to the standard NSView responder.
@@ -164,9 +189,9 @@ define_class!(
         #[unsafe(method(validateMenuItem:))]
         fn validate_menu_item(&self, item: &objc2_app_kit::NSMenuItem) -> bool {
             if item.action() == Some(sel!(copy:)) {
-                matches!(&self.ivars().content, Content::Ebook(book) if book.has_selection())
+                self.ivars().content.index().is_some_and(selection::Selection::has_selection)
             } else if item.action() == Some(sel!(selectAll:)) {
-                matches!(self.ivars().content, Content::Ebook(_))
+                self.ivars().content.index().is_some()
             } else {
                 true
             }
@@ -174,7 +199,7 @@ define_class!(
 
         #[unsafe(method(selectAll:))]
         fn select_all(&self, _: Option<&objc2::runtime::AnyObject>) {
-            if let Content::Ebook(book) = &self.ivars().content {
+            if let Some(book) = self.ivars().content.index() {
                 book.select_page(self.ivars().page.get() - 1);
                 self.setNeedsDisplay(true);
             }
@@ -194,7 +219,7 @@ define_class!(
 
 impl Canvas {
     fn copy_to(&self, board: &objc2_app_kit::NSPasteboard) {
-        if let Content::Ebook(book) = &self.ivars().content
+        if let Some(book) = self.ivars().content.index()
             && let Some(text) = book.selected_text()
         {
             board.clearContents();
@@ -205,8 +230,9 @@ impl Canvas {
         }
     }
 
-    fn select_ebook(&self, event: &NSEvent, begin: bool) -> bool {
-        let Content::Ebook(book) = &self.ivars().content else {
+    fn select_text(&self, event: &NSEvent, begin: bool) -> bool {
+        let content = &self.ivars().content;
+        let Some(book) = content.index() else {
             return false;
         };
         if begin && let Some(window) = self.window() {
@@ -219,14 +245,17 @@ impl Canvas {
         for sheet in self.ivars().sheets.borrow().iter() {
             let r = sheet.frame;
             if self.mouse_inRect(p, r) {
-                book.drag(
-                    sheet.index,
-                    NSPoint::new(
-                        (p.x - r.origin.x) * ebook::PAPER.width / r.size.width,
-                        (p.y - r.origin.y) * ebook::PAPER.height / r.size.height,
-                    ),
-                    begin,
-                );
+                let x = (p.x - r.origin.x) / r.size.width;
+                let y = (p.y - r.origin.y) / r.size.height;
+                let (x, y) = if sheet.rotate { (y, 1. - x) } else { (x, y) };
+                let size = content.size(sheet.index);
+                let point = NSPoint::new(x * size.width, y * size.height);
+                let pos = match content {
+                    Content::Ebook(b) => b.caret(sheet.index, point),
+                    Content::Djvu(b) => b.caret(sheet.index, point),
+                    _ => return false,
+                };
+                book.drag(pos, begin);
                 self.setNeedsDisplay(true);
                 break;
             }
@@ -234,16 +263,20 @@ impl Canvas {
         true
     }
 
-    fn reveal_ebook_selection(&self, book: &ebook::Ebook, index: usize) {
-        let frame = self
+    fn reveal_selection(&self, index: usize) {
+        let sheet = self
             .ivars()
             .sheets
             .borrow()
             .iter()
             .find(|s| s.index == index)
-            .map(|s| s.frame);
-        if let Some(frame) = frame
-            && let Some(target) = book.selection_rect(index, frame)
+            .copied();
+        if let Some(sheet) = sheet
+            && let Some(target) = match &self.ivars().content {
+                Content::Ebook(book) => book.selection_rect(index, sheet.frame),
+                Content::Djvu(book) => book.highlights(sheet, false),
+                _ => None,
+            }
         {
             self.scrollRectToVisible(target);
         }
@@ -269,7 +302,7 @@ impl Canvas {
                 );
                 continue;
             }
-            let Content::Comic(book) = &s.content else {
+            if matches!(s.content, Content::Text(_)) {
                 objc2_app_kit::NSColor::whiteColor().setFill();
                 objc2_app_kit::NSBezierPath::fillRect(r);
                 continue;
@@ -277,7 +310,7 @@ impl Canvas {
             let mut images = s.images.borrow_mut();
             let image = if let Some(i) = images.iter().position(|(n, _)| *n == sheet.index) {
                 images.remove(i).1
-            } else if let Some(img) = book.image(sheet.index) {
+            } else if let Some(img) = s.content.image(sheet.index) {
                 img
             } else {
                 continue;
@@ -307,6 +340,9 @@ impl Canvas {
                 );
             }
             NSGraphicsContext::restoreGraphicsState_class();
+            if let Content::Djvu(book) = &s.content {
+                book.highlights(*sheet, true);
+            }
         }
     }
 
@@ -355,7 +391,7 @@ impl Paged {
     fn text(&self) -> Option<&TextDocument> {
         match &self.canvas.ivars().content {
             Content::Text(text) => Some(text),
-            Content::Comic(_) | Content::Ebook(_) => None,
+            _ => None,
         }
     }
 
@@ -369,9 +405,18 @@ impl Paged {
             Content::Ebook(Box::new(ebook::Ebook::open(path, format)?))
         } else if is_text(format) {
             Content::Text(TextDocument::open(path, format)?)
+        } else if format == "djvu" {
+            Content::Djvu(Box::new(djvu::Book::open(path)?))
         } else {
             Content::Comic(Book::open(path, format)?)
         };
+        let mut images = Vec::new();
+        if let Content::Djvu(book) = &content {
+            images.push((
+                0,
+                book.image(0).ok_or_else(|| crate::i18n::t("error.djvu"))?,
+            ));
+        }
         let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), area);
         scroll.setHasVerticalScroller(true);
         scroll.setHasHorizontalScroller(true);
@@ -379,7 +424,7 @@ impl Paged {
         let canvas = Canvas::alloc(mtm).set_ivars(CanvasState {
             content,
             sheets: RefCell::default(),
-            images: RefCell::default(),
+            images: RefCell::new(images),
             page: Cell::new(1),
             controller: RefCell::default(),
             layout: Cell::default(),
@@ -551,14 +596,14 @@ impl Paged {
 
 impl DocumentReader for Paged {
     fn capabilities(&self) -> ReaderCapabilities {
-        let text = !matches!(self.canvas.ivars().content, Content::Comic(_));
+        let text = self.text().is_some() || self.canvas.ivars().content.index().is_some();
         ReaderCapabilities {
             search: text,
             selection: text,
         }
     }
     fn search(&self, query: &str) {
-        if let Content::Ebook(book) = &self.canvas.ivars().content {
+        if let Some(book) = self.canvas.ivars().content.index() {
             book.search(query);
             self.canvas.setNeedsDisplay(true);
         } else if let Some(text) = self.text() {
@@ -566,7 +611,7 @@ impl DocumentReader for Paged {
         }
     }
     fn match_count(&self) -> usize {
-        if let Content::Ebook(book) = &self.canvas.ivars().content {
+        if let Some(book) = self.canvas.ivars().content.index() {
             return book.match_count();
         }
         self.text().map_or(0, TextDocument::match_count)
@@ -584,20 +629,19 @@ impl DocumentReader for Paged {
                     text.select(page, range, focus_result);
                 }
             }
-            Content::Ebook(book) => {
-                if let Some(page) = book.select_match(index) {
+            _ => {
+                if let Some(page) = s.content.index().and_then(|book| book.select_match(index)) {
                     reader.render(page + 1);
-                    self.canvas.reveal_ebook_selection(book, page);
+                    self.canvas.reveal_selection(page);
                     if focus_result {
                         reader.focus_document();
                     }
                 }
             }
-            Content::Comic(_) => {}
         }
     }
     fn select_page_text(&self) -> bool {
-        if let Content::Ebook(book) = &self.canvas.ivars().content {
+        if let Some(book) = self.canvas.ivars().content.index() {
             let selected = book.select_page(self.page() - 1);
             self.canvas.setNeedsDisplay(true);
             return selected;
@@ -606,7 +650,7 @@ impl DocumentReader for Paged {
             .is_some_and(|text| text.select_page(self.page() - 1))
     }
     fn selected_text(&self) -> Option<String> {
-        if let Content::Ebook(book) = &self.canvas.ivars().content {
+        if let Some(book) = self.canvas.ivars().content.index() {
             return book.selected_text();
         }
         self.text()?.selected_text()
@@ -621,6 +665,7 @@ impl DocumentReader for Paged {
     fn page_count(&self) -> usize {
         match &self.canvas.ivars().content {
             Content::Comic(book) => book.pages.len(),
+            Content::Djvu(book) => book.count(),
             Content::Text(text) => text.count(),
             Content::Ebook(book) => book.count(),
         }
@@ -851,23 +896,30 @@ pub(super) fn check_archive(mtm: MainThreadMarker) {
 }
 
 #[cfg(test)]
-pub(super) fn check_ebook_selection(view: &NSView, heading: &str) {
+pub(super) fn check_canvas_selection(view: &NSView, heading: &str) {
     use objc2_app_kit::{NSEventModifierFlags, NSEventType, NSPasteboard, NSPasteboardTypeString};
     let canvas = view.downcast_ref::<Canvas>().unwrap();
-    let frame = canvas.ivars().sheets.borrow()[0].frame;
+    let sheet = canvas.ivars().sheets.borrow()[0];
+    let frame = sheet.frame;
+    let (y, end) = if let Content::Djvu(book) = &canvas.ivars().content {
+        assert!(book.highlights(sheet, false).is_some());
+        (960. / 4200., 0.25)
+    } else {
+        (60. / ebook::PAPER.height, 0.95)
+    };
     let window = canvas.window().unwrap();
     let event = |kind, x: f64| {
         let point = NSPoint::new(
             frame.origin.x + x * frame.size.width,
-            frame.origin.y + 60. * frame.size.height / ebook::PAPER.height,
+            frame.origin.y + y * frame.size.height,
         );
         NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
             kind, canvas.convertPoint_toView(point, None), NSEventModifierFlags::empty(),
             0., window.windowNumber(), None, 1, 1, 1.).unwrap()
     };
     canvas.mouseDown(&event(NSEventType::LeftMouseDown, 0.05));
-    canvas.mouseDragged(&event(NSEventType::LeftMouseDragged, 0.95));
-    canvas.mouseUp(&event(NSEventType::LeftMouseUp, 0.95));
+    canvas.mouseDragged(&event(NSEventType::LeftMouseDragged, end));
+    canvas.mouseUp(&event(NSEventType::LeftMouseUp, end));
     let board = NSPasteboard::pasteboardWithUniqueName();
     canvas.copy_to(&board);
     let copied = board

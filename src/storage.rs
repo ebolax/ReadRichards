@@ -143,6 +143,12 @@ impl Storage {
         Ok(added)
     }
 
+    pub fn clear_library(&self) -> Result<()> {
+        // The same atomic delete cascades to reading progress and library flags.
+        self.db.execute("DELETE FROM documents", [])?;
+        Ok(())
+    }
+
     pub fn remove_document(&self, id: i64, path: &Path) -> Result<()> {
         // Foreign keys remove progress and flags in the same statement.
         let path = path.to_str().context(t("error.path"))?;
@@ -438,6 +444,18 @@ impl Storage {
         assert_eq!(remaining[0].path, Path::new("/other/document.pdf"));
         assert_eq!(store.open_document(path, 5)?.page(), 1);
         assert!(store.entries()?.iter().all(|e| !e.favorite && !e.hidden));
+        store.save_flags(store.entries()?[0].id, true, true)?;
+        let settings = fs::read(&store.settings)?;
+        store.clear_library()?;
+        let reopened = Self::open(&root)?;
+        assert!(reopened.entries()?.is_empty());
+        let remaining: i64 = reopened.db.query_row(
+            "SELECT (SELECT count(*) FROM reading_progress) + (SELECT count(*) FROM library_flags)",
+            [],
+            |row| row.get(0),
+        )?;
+        assert_eq!(remaining, 0);
+        assert_eq!(fs::read(&store.settings)?, settings);
         fs::write(
             &store.settings,
             r#"{"reader":{"mode":"Webtoon","spacing":true,"zoom":150,"extra":7}}"#,

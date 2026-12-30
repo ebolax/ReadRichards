@@ -10,6 +10,7 @@ use objc2_foundation::{
 
 mod buttons;
 mod covers;
+mod progress;
 pub(crate) use covers::Covers;
 
 const SHELVES: [&str; 5] = [
@@ -19,6 +20,7 @@ const SHELVES: [&str; 5] = [
     "library.favorites",
     "library.hidden",
 ];
+const CLEAR: isize = -17;
 const OPEN: isize = -16;
 const ADD: isize = -15;
 const SEARCH: isize = -1;
@@ -129,9 +131,13 @@ impl Delegate {
     ) -> anyhow::Result<(usize, Vec<String>)> {
         let mut documents = Vec::new();
         let mut failed = Vec::new();
-        for url in urls.to_vec() {
+        let progress = progress::ImportProgress::new(self, urls.count());
+        for (index, url) in urls.to_vec().into_iter().enumerate() {
             // Release temporary document objects before processing the next file.
             objc2::rc::autoreleasepool(|_| {
+                if let Some(progress) = &progress {
+                    progress.update(index, &url);
+                }
                 let Some(path) = url.to_file_path() else {
                     failed.push(t("error.local").to_owned());
                     return;
@@ -141,6 +147,9 @@ impl Delegate {
                     Err(reason) => failed.push(format!("{} — {reason}", path.display())),
                 }
             });
+        }
+        if let Some(progress) = &progress {
+            progress.finish_checks();
         }
         let storage = &self.ivars().storage;
         let added = storage.add_documents(&documents)?;
@@ -242,6 +251,31 @@ impl Delegate {
                 lib.selected = None;
                 lib.offset = 0;
             }
+            CLEAR => {
+                let count = lib.entries.len();
+                drop(state);
+                if count > 0
+                    && self.confirm_removal(
+                        "library.clearPrompt",
+                        &text("library.clearHint", &[("count", count.to_string())]),
+                        "library.clearConfirm",
+                    )
+                {
+                    if let Err(error) = self.ivars().storage.clear_library() {
+                        self.library_error(error);
+                        return;
+                    }
+                    self.ivars().covers.borrow_mut().clear();
+                    if let Some(lib) = self.ivars().library.borrow_mut().as_mut() {
+                        lib.entries.clear();
+                        lib.featured = None;
+                    }
+                    // End search editing before returning to the empty Home shelf.
+                    self.ivars().window.get().unwrap().makeFirstResponder(None);
+                    self.handle_library_action(SHELF, None);
+                }
+                return;
+            }
             NEXT => lib.offset += LIMIT,
             PREV => lib.offset = lib.offset.saturating_sub(LIMIT),
             OPEN_FEATURE | READ | REVEAL | FAVORITE | HIDE | REMOVE => {
@@ -257,7 +291,16 @@ impl Delegate {
                 if tag == REMOVE {
                     let (id, path) = (item.id, item.path.clone());
                     drop(state);
-                    self.confirm_removal(id, &path);
+                    if self.confirm_removal(
+                        "library.removePrompt",
+                        &text(
+                            "library.removeHint",
+                            &[("path", path.display().to_string())],
+                        ),
+                        "library.removeConfirm",
+                    ) {
+                        self.remove_entry(id, &path);
+                    }
                     return;
                 }
                 if tag == READ || tag == REVEAL {
@@ -298,22 +341,17 @@ impl Delegate {
         alert.runModal();
     }
 
-    fn confirm_removal(&self, id: i64, path: &std::path::Path) {
+    fn confirm_removal(&self, prompt: &'static str, hint: &str, confirm: &'static str) -> bool {
         let alert = NSAlert::new(self.mtm());
-        alert.setMessageText(&ns("library.removePrompt"));
-        alert.setInformativeText(&NSString::from_str(&text(
-            "library.removeHint",
-            &[("path", path.display().to_string())],
-        )));
+        alert.setMessageText(&ns(prompt));
+        alert.setInformativeText(&NSString::from_str(hint));
         alert
             .addButtonWithTitle(&ns("dialog.cancel"))
             .setKeyEquivalent(ns_string!("\r"));
         alert
-            .addButtonWithTitle(&ns("library.removeConfirm"))
+            .addButtonWithTitle(&ns(confirm))
             .setHasDestructiveAction(true);
-        if alert.runModal() == NSAlertSecondButtonReturn {
-            self.remove_entry(id, path);
-        }
+        alert.runModal() == NSAlertSecondButtonReturn
     }
 
     fn remove_entry(&self, id: i64, path: &std::path::Path) {
@@ -428,7 +466,7 @@ fn button(
         FAVORITE => "heart",
         HIDE => "eye.slash",
         REVEAL => "folder",
-        REMOVE => "trash",
+        REMOVE | CLEAR => "trash",
         PREV => "chevron.left",
         NEXT => "chevron.right",
         _ => "",
@@ -737,16 +775,25 @@ impl Library {
                 Weight::ExtraBold,
             );
         }
+        let clear_frame = if side > 0. {
+            rect(10., 12., side - 20., 32.)
+        } else {
+            rect(w - 40., top + 6., 32., 32.)
+        };
+        let clear = button(&root, d, clear_frame, t("library.clear"), CLEAR);
+        clear.setHasDestructiveAction(true);
+        clear.setEnabled(!self.entries.is_empty());
+        clear.setContentTintColor(Some(&NSColor::systemRedColor()));
+        clear.setToolTip(Some(&ns("library.clear")));
+        if side == 0. {
+            clear.setImagePosition(NSCellImagePosition::ImageOnly);
+        }
+        let tab_width = (w - 56.) / SHELVES.len() as f64;
         for (i, name) in SHELVES.iter().enumerate() {
             let frame = if side > 0. {
                 rect(10., h - 96. - i as f64 * 39., side - 20., 32.)
             } else {
-                rect(
-                    8. + i as f64 * (w - 16.) / 5.,
-                    top + 6.,
-                    (w - 16.) / 5.,
-                    32.,
-                )
+                rect(8. + i as f64 * tab_width, top + 6., tab_width, 32.)
             };
             if i == self.shelf {
                 panel(&root, frame, &accent().colorWithAlphaComponent(0.20), 7.);
@@ -843,6 +890,7 @@ impl Library {
             rect(mid - 30., top / 2. + 8., 60., 60.),
         );
         icon.setImage(image.as_deref());
+        icon.unregisterDraggedTypes();
         icon.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
         icon.setContentTintColor(Some(&accent()));
         root.addSubview(&icon);
@@ -1535,6 +1583,20 @@ pub(super) fn check_paging(d: &Delegate) {
                 .downcast::<NSButton>()
                 .unwrap()
         };
+        let clear = control(CLEAR);
+        assert!(clear.isEnabled() && clear.hasDestructiveAction());
+        if width >= 800. {
+            assert!(
+                clear.frame().origin.y + clear.frame().size.height
+                    < control(SHELF - 4).frame().origin.y
+            );
+        } else {
+            assert_eq!(clear.imagePosition(), NSCellImagePosition::ImageOnly);
+            assert!(
+                clear.frame().origin.x
+                    >= control(SHELF - 4).frame().origin.x + control(SHELF - 4).frame().size.width
+            );
+        }
         let open = control(OPEN);
         let add = control(ADD);
         assert_eq!(
@@ -1561,6 +1623,7 @@ pub(super) fn check_paging(d: &Delegate) {
             control(HIDE),
             control(REVEAL),
             control(REMOVE),
+            clear,
             control(PREV),
             control(NEXT),
         ] {
@@ -1643,9 +1706,15 @@ pub(super) fn check_import(d: &Delegate, sample: &NSURL) {
     let urls = [&first, &second, &invalid].map(|p| NSURL::from_file_path(p).unwrap());
     let storage = &d.ivars().storage;
     let previous = storage.last_directory().unwrap();
+    progress::check(d, &urls);
     let (added, failed) = d
         .add_documents(&NSArray::from_retained_slice(&urls))
         .unwrap();
+    assert!(
+        NSApplication::sharedApplication(d.mtm())
+            .modalWindow()
+            .is_none()
+    );
     assert_eq!(added, 2);
     assert_eq!(failed.len(), 1);
     assert!(failed[0].contains("Invalid.pdf"));
@@ -1691,4 +1760,45 @@ pub(super) fn check_import(d: &Delegate, sample: &NSURL) {
             .iter()
             .any(|e| e.id == selected && e.last_opened.is_some())
     );
+}
+
+#[cfg(test)]
+pub(super) fn check_clear(d: &Delegate, sample: &NSURL) {
+    let store = &d.ivars().storage;
+    let entries = store.entries().unwrap();
+    assert!(entries.len() > LIMIT);
+    let path = sample.to_file_path().unwrap();
+    let original = std::fs::read(&path).unwrap();
+    let previous = store.last_directory().unwrap();
+    let entry = entries.iter().find(|e| e.path == path).unwrap();
+    store.save_flags(entry.id, true, true).unwrap();
+    d.show_library();
+    let window = d.ivars().window.get().unwrap();
+    let clear = || {
+        window
+            .contentView()
+            .unwrap()
+            .viewWithTag(CLEAR)
+            .unwrap()
+            .downcast::<NSButton>()
+            .unwrap()
+    };
+    let search = d.ivars().library.borrow().as_ref().unwrap().search.clone();
+    search.setStringValue(ns_string!("no matching book"));
+    d.handle_library_action(SEARCH, None);
+    assert!(clear().isEnabled());
+    answer_removal(d, NSAlertFirstButtonReturn);
+    unsafe {
+        clear().performClick(None);
+    }
+    assert_eq!(store.entries().unwrap().len(), entries.len());
+    assert_eq!(search.stringValue().to_string(), "no matching book");
+    answer_removal(d, NSAlertSecondButtonReturn);
+    unsafe {
+        clear().performClick(None);
+    }
+    assert!(store.entries().unwrap().is_empty());
+    assert!(!clear().isEnabled());
+    assert_eq!(store.last_directory().unwrap(), previous);
+    assert_eq!(std::fs::read(&path).unwrap(), original);
 }

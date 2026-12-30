@@ -1,9 +1,9 @@
 [package]
 name = "readrichards"
-version = "0.5.5"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.101"
-description = "A native PDF, EPUB, MOBI, AZW3, FB2, Word, text and comic book reader for Apple Silicon Macs"
+description = "A native PDF, DjVu, EPUB, MOBI, AZW3, FB2, Word, text and comic book reader for Apple Silicon Macs"
 authors = ["ebolax"]
 repository = "https://github.com/ebolax/ReadRichards"
 license = "MIT"
@@ -14,6 +14,7 @@ exclude = ["/artifacts"]
 anyhow = "1.0"
 base64 = "0.22"
 cosmic-text = { version = "0.15", default-features = false, features = ["std", "swash"] }
+djvu-rs = "=1.0.0-rc.3"
 html5gum = { version = "0.8", default-features = false }
 encoding_rs = "0.8"
 regex = { version = "1", default-features = false, features = ["std", "unicode-case"] }
@@ -36,7 +37,7 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "NSDragging", "NSPasteboard", "NSPasteboardItem",
     "std", "NSAttributedString", "NSBitmapImageRep", "NSTextStorage", "NSLayoutManager", "NSTextContainer", "NSTextInputClient", "NSTextView", "NSImageRep", "NSAffineTransform", "NSAppearance", "NSBezierPath", "NSTrackingArea", "NSBox", "NSParagraphStyle", "NSWorkspace", "NSCursor", "NSEvent", "NSScrollView", "NSClipView", "NSSlider", "NSPopUpButton", "NSSegmentedControl", "NSAlert", "NSApplication", "NSButton", "NSButtonCell", "NSCell", "NSColor", "NSControl",
     "NSFont", "NSFontDescriptor", "objc2-core-text", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageView", "NSMenu", "NSMenuItem",
-    "NSSearchField", "NSOpenPanel", "NSPanel", "NSResponder", "NSRunningApplication", "NSSavePanel",
+    "NSProgressIndicator", "NSSearchField", "NSOpenPanel", "NSPanel", "NSResponder", "NSRunningApplication", "NSSavePanel",
     "NSText", "NSTextField", "NSView", "NSWindow", "NSScreen", "objc2-core-foundation", "objc2-uniform-type-identifiers",
 ] }
 objc2-pdf-kit = { version = "0.3.2", default-features = false, features = ["std", "PDFDocument", "PDFPage", "PDFSelection", "PDFView", "objc2-core-graphics", "objc2-app-kit", "objc2-core-foundation"] }

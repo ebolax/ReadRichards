@@ -327,13 +327,13 @@ pub(super) fn check_book(root: &Path) {
             "“Son\u{a0}bölüm” — … &ldquo; &rdquo;"
         ]
     );
-    book.search("文字");
-    assert_eq!(book.select_match(0), Some(0));
-    assert_eq!(book.selected_text().as_deref(), Some("文字"));
-    book.search("BÖLÜM");
-    assert_eq!(book.match_count(), 2);
-    book.search(".*");
-    assert_eq!(book.match_count(), 0);
+    book.index.search("文字");
+    assert_eq!(book.index.select_match(0), Some(0));
+    assert_eq!(book.index.selected_text().as_deref(), Some("文字"));
+    book.index.search("BÖLÜM");
+    assert_eq!(book.index.match_count(), 2);
+    book.index.search(".*");
+    assert_eq!(book.index.match_count(), 0);
     assert_eq!(super::count(&path, "epub"), Ok(1));
     assert!(super::cover(&path, "epub").unwrap().isValid());
     assert!(resolve("Book/file.xhtml", "../../outside").is_none());

@@ -298,8 +298,8 @@ pub(super) fn check_book(root: &Path) {
         book.text(),
         "Книга\n\nOne two & three\n\n\u{fffc}\n\nOffline\n\nFirst\n\nSecond\n\nПримечания"
     );
-    book.search("ПРИМЕЧАНИЯ");
-    assert_eq!(book.select_match(0), Some(1));
+    book.index.search("ПРИМЕЧАНИЯ");
+    assert_eq!(book.index.select_match(0), Some(1));
     for invalid in [
         "<html><body><p>Not a book</p></body></html>",
         "<FictionBook><description><p>Metadata only</p></description></FictionBook>",

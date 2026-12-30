@@ -1,5 +1,5 @@
 //! Flat Library actions. AppKit still handles titles, symbols, input and accessibility.
-use super::{ADD, OPEN, OPEN_FEATURE, READ, REMOVE, accent, rect};
+use super::{ADD, CLEAR, OPEN, OPEN_FEATURE, READ, REMOVE, accent, rect};
 use objc2::{AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send, rc::Retained};
 use objc2_app_kit::{
     NSBezierPath, NSButton, NSColor, NSEvent, NSTrackingArea, NSTrackingAreaOptions as Tracking,
@@ -66,7 +66,7 @@ impl LibraryButton {
         if pressed || hover {
             let tint = match tag {
                 ADD => NSColor::blackColor(),
-                REMOVE => NSColor::systemRedColor(),
+                REMOVE | CLEAR => NSColor::systemRedColor(),
                 _ => ink.clone(),
             };
             tint.colorWithAlphaComponent(if pressed { 0.15 } else { 0.06 })

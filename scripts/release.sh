@@ -40,7 +40,7 @@ build_package() (
     mkdir -p "$contents/MacOS" "$contents/Resources"
     install -m 755 "$cache/$target/release/readrichards" "$contents/MacOS/ReadRichards"
     cp LICENSE "$contents/Resources/LICENSE"
-    cp assets/Font-Notices.txt "$contents/Resources/"
+    cp assets/DjVu-LICENSE.txt assets/Font-Notices.txt "$contents/Resources/"
     for family in Manrope Inter PlusJakartaSans DMSans Outfit; do
       cp "assets/$family/OFL.txt" "$contents/Resources/$family-OFL.txt"
     done
@@ -77,6 +77,12 @@ build_package() (
       <key>CFBundleTypeRole</key><string>Viewer</string>
       <key>LSHandlerRank</key><string>Alternate</string>
       <key>LSItemContentTypes</key><array><string>com.adobe.pdf</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>DjVu document</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key><array><string>org.ebolax.readrichards.djvu</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Microsoft Word document</string>
@@ -117,6 +123,16 @@ build_package() (
   </array>
   <key>UTImportedTypeDeclarations</key>
   <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>org.ebolax.readrichards.djvu</string>
+      <key>UTTypeDescription</key><string>DjVu document</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key><array><string>djvu</string></array>
+        <key>public.mime-type</key><string>image/vnd.djvu</string>
+      </dict>
+    </dict>
     <dict>
       <key>UTTypeIdentifier</key><string>org.ebolax.readrichards.fb2</string>
       <key>UTTypeDescription</key><string>FictionBook 2 ebook</string>

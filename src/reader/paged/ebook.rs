@@ -1,5 +1,5 @@
 //! Fixed-page ebook layout. All ranges refer to byte offsets in the same UTF-8 string.
-use super::{archive, epub, fb2, mobi};
+use super::{archive, epub, fb2, mobi, selection::Selection};
 use crate::{i18n::t, window::rect};
 use cosmic_text::{
     Attrs, AttrsList, BidiParagraphs, Family, FontSystem, LayoutGlyph, ShapeLine, Shaping, Weight,
@@ -8,11 +8,7 @@ use cosmic_text::{
 use objc2::rc::Retained;
 use objc2_app_kit::NSImage;
 use objc2_foundation::{NSPoint, NSRect, NSSize};
-use std::{
-    cell::{Cell, RefCell},
-    ops::Range,
-    path::Path,
-};
+use std::{cell::RefCell, ops::Range, path::Path};
 
 mod paint;
 pub(crate) const PAPER: NSSize = NSSize::new(595., 842.);
@@ -60,11 +56,8 @@ struct Page {
 }
 
 pub(crate) struct Ebook {
-    text: String,
+    pub(super) index: Selection,
     pages: Vec<Page>,
-    matches: RefCell<Vec<Range<usize>>>,
-    selection: RefCell<Range<usize>>,
-    anchor: Cell<Option<usize>>,
     paint: RefCell<paint::Cache>,
 }
 
@@ -174,11 +167,11 @@ impl Ebook {
             .range
             .end = layout.text.len();
         Ok(Self {
-            text: layout.text,
+            index: Selection::new(
+                layout.text,
+                layout.pages.iter().map(|p| p.range.clone()).collect(),
+            ),
             pages: layout.pages,
-            matches: RefCell::default(),
-            selection: RefCell::default(),
-            anchor: Cell::default(),
             paint: RefCell::default(),
         })
     }
@@ -189,54 +182,10 @@ impl Ebook {
 
     #[cfg(test)]
     pub fn text(&self) -> &str {
-        &self.text
+        &self.index.text
     }
 
-    pub fn search(&self, query: &str) {
-        self.selection.replace(0..0);
-        self.anchor.set(None);
-        let mut hits = self.matches.borrow_mut();
-        hits.clear();
-        if !query.is_empty()
-            && let Ok(pattern) = regex::RegexBuilder::new(&regex::escape(query))
-                .case_insensitive(true)
-                .build()
-        {
-            hits.extend(pattern.find_iter(&self.text).map(|m| m.range()));
-        }
-    }
-
-    pub fn match_count(&self) -> usize {
-        self.matches.borrow().len()
-    }
-
-    pub fn select_match(&self, index: usize) -> Option<usize> {
-        let hit = self.matches.borrow().get(index)?.clone();
-        let page = self.pages.partition_point(|p| p.range.end <= hit.start);
-        self.selection.replace(hit);
-        Some(page)
-    }
-
-    pub fn select_page(&self, index: usize) -> bool {
-        self.selection.replace(self.pages[index].range.clone());
-        self.has_selection()
-    }
-
-    pub fn has_selection(&self) -> bool {
-        self.text[self.selection.borrow().clone()]
-            .chars()
-            .any(|c| c != '\u{fffc}' && !c.is_whitespace())
-    }
-
-    pub fn selected_text(&self) -> Option<String> {
-        let selected = self
-            .text
-            .get(self.selection.borrow().clone())?
-            .replace('\u{fffc}', "");
-        (!selected.is_empty()).then_some(selected)
-    }
-
-    fn caret(&self, page: usize, point: NSPoint) -> usize {
+    pub(super) fn caret(&self, page: usize, point: NSPoint) -> usize {
         let page = &self.pages[page];
         let x = (point.x - MARGIN) as f32;
         let line = page
@@ -263,20 +212,6 @@ impl Ebook {
             g.end
         }
     }
-
-    pub fn drag(&self, index: usize, point: NSPoint, begin: bool) {
-        let pos = self.caret(index, point);
-        if begin {
-            self.anchor.set(Some(pos));
-        }
-        if let Some(anchor) = self.anchor.get() {
-            self.selection.replace(anchor.min(pos)..anchor.max(pos));
-        }
-    }
-
-    pub fn end_drag(&self) {
-        self.anchor.set(None);
-    }
 }
 
 #[cfg(test)]
@@ -288,18 +223,20 @@ pub(super) fn check_layout() {
     let long = "Çizgi roman 文字 ".repeat(400);
     let book =
         Ebook::from_blocks(vec![paragraph("مرحبا"), paragraph(&long), paragraph("End")]).unwrap();
-    book.drag(0, NSPoint::new(PAPER.width, MARGIN), true);
-    book.drag(0, NSPoint::new(0., MARGIN), false);
-    book.end_drag();
-    assert_eq!(book.selected_text().as_deref(), Some("مرحبا"));
+    book.index
+        .drag(book.caret(0, NSPoint::new(PAPER.width, MARGIN)), true);
+    book.index
+        .drag(book.caret(0, NSPoint::new(0., MARGIN)), false);
+    book.index.end_drag();
+    assert_eq!(book.index.selected_text().as_deref(), Some("مرحبا"));
     assert!(book.count() > 1);
     let mut result = String::new();
     for page in 0..book.count() {
-        assert!(book.select_page(page));
-        result.push_str(&book.selected_text().unwrap());
+        assert!(book.index.select_page(page));
+        result.push_str(&book.index.selected_text().unwrap());
     }
     assert_eq!(result, book.text());
-    book.search("end");
-    assert_eq!(book.select_match(0), Some(book.count() - 1));
-    assert_eq!(book.selected_text().as_deref(), Some("End"));
+    book.index.search("end");
+    assert_eq!(book.index.select_match(0), Some(book.count() - 1));
+    assert_eq!(book.index.selected_text().as_deref(), Some("End"));
 }

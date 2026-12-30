@@ -265,8 +265,8 @@ impl Delegate {
         let mut types = vec![unsafe { UTTypePDF }.retain()];
         types.extend(
             [
-                "cbz", "cbr", "cb7", "doc", "docx", "odt", "epub", "mobi", "azw3", "fb2", "rtf",
-                "txt",
+                "djvu", "cbz", "cbr", "cb7", "doc", "docx", "odt", "epub", "mobi", "azw3", "fb2",
+                "rtf", "txt",
             ]
             .into_iter()
             .filter_map(|ext| UTType::typeWithFilenameExtension(&NSString::from_str(ext))),
