@@ -84,6 +84,7 @@ cat > "$contents/Info.plist" <<PLIST
         <string>org.oasis-open.opendocument.text</string>
         <string>org.idpf.epub-container</string>
         <string>com.mobipocket.mobi</string>
+        <string>org.ebolax.readrichards.azw3</string>
         <string>public.rtf</string>
         <string>public.plain-text</string>
       </array>
@@ -91,6 +92,13 @@ cat > "$contents/Info.plist" <<PLIST
   </array>
   <key>UTImportedTypeDeclarations</key>
   <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>org.ebolax.readrichards.azw3</string>
+      <key>UTTypeDescription</key><string>Kindle Format 8 ebook</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict><key>public.filename-extension</key><array><string>azw3</string></array></dict>
+    </dict>
     <dict>
       <key>UTTypeIdentifier</key><string>com.mobipocket.mobi</string>
       <key>UTTypeDescription</key><string>Mobipocket ebook</string>

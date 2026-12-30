@@ -828,7 +828,13 @@ impl Reader {
         self.go(1);
         doc.view().display();
         assert!(doc.select_page_text());
-        let (first, repeated, late) = if format == "mobi" {
+        let (first, repeated, late) = if format == "azw3" {
+            (
+                "Alice's Adventures In Wonderland",
+                "ALICE",
+                "alice's evidence",
+            )
+        } else if format == "mobi" {
             ("Around the", "LANGUAGES", "declaração dos direitos humanos")
         } else if format == "epub" {
             (
@@ -840,7 +846,7 @@ impl Reader {
             ("Lorem ipsum", "LOREM", "id sapien")
         };
         assert!(doc.selected_text().unwrap().contains(first));
-        if matches!(format, "epub" | "mobi") {
+        if matches!(format, "epub" | "mobi" | "azw3") {
             paged::check_ebook_selection(doc.focus_view(), first);
         }
         let window = doc.view().window().unwrap();

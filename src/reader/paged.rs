@@ -34,7 +34,7 @@ fn is_text(format: &str) -> bool {
 }
 
 pub(super) fn count(path: &Path, format: &str) -> Result<usize, &'static str> {
-    if matches!(format, "epub" | "mobi") {
+    if matches!(format, "epub" | "mobi" | "azw3") {
         return Ok(ebook::Ebook::open(path, format)?.count());
     }
     if is_text(format) {
@@ -60,9 +60,9 @@ impl Content {
 }
 
 pub(super) fn cover(path: &Path, format: &str) -> Option<Retained<NSImage>> {
-    if matches!(format, "epub" | "mobi") {
-        if format == "mobi"
-            && let Some(image) = mobi::cover(path)
+    if matches!(format, "epub" | "mobi" | "azw3") {
+        if matches!(format, "mobi" | "azw3")
+            && let Some(image) = mobi::cover(path, format)
         {
             return Some(thumbnail(image));
         }
@@ -360,7 +360,7 @@ impl Paged {
         format: &str,
         area: NSRect,
     ) -> Result<Self, &'static str> {
-        let content = if matches!(format, "epub" | "mobi") {
+        let content = if matches!(format, "epub" | "mobi" | "azw3") {
             Content::Ebook(Box::new(ebook::Ebook::open(path, format)?))
         } else if is_text(format) {
             Content::Text(TextDocument::open(path, format)?)

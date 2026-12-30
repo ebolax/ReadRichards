@@ -1,4 +1,5 @@
-//! Classic DRM-free Mobipocket. All offsets refer to the in-memory Palm database.
+//! DRM-free Mobipocket and Kindle Format 8. All offsets refer to the in-memory Palm database.
+mod kf8;
 use super::ebook::{self, Block};
 use html5gum::{Token, Tokenizer};
 use objc2::rc::Retained;
@@ -20,7 +21,7 @@ struct Book {
 }
 
 impl Book {
-    fn open(path: &Path) -> Option<Self> {
+    fn open(path: &Path, format: &str) -> Option<Self> {
         const LIMIT: u64 = 256 << 20;
         let meta = path.metadata().ok()?;
         if !meta.is_file() || meta.len() > LIMIT {
@@ -54,7 +55,8 @@ impl Book {
         if short(h, 12)? != 0
             || h.get(16..20)? != b"MOBI"
             || !(96..=h.len() - 16).contains(&length)
-            || !matches!(word(h, 36)?, 1..=7)
+            || !matches!((format, word(h, 36)?), ("mobi", 1..=7) | ("azw3", 8))
+            || (format == "azw3" && (length < 240 || word(h, 28)? != 65001))
             || !matches!(short(h, 0)?, 1 | 2)
             || !(1..count).contains(&short(h, 8)?)
             || !(1..=16_000_000).contains(&word(h, 4)?)
@@ -121,6 +123,9 @@ impl Book {
         // A UTF-8 character can straddle two text records.
         if output.len() != size {
             return None;
+        }
+        if word(h, 36)? == 8 {
+            return kf8::reconstruct(self, &output);
         }
         match word(h, 28)? {
             65001 => String::from_utf8(output).ok(),
@@ -189,8 +194,8 @@ fn palmdoc(data: &[u8], output: &mut Vec<u8>, limit: usize) -> Option<()> {
     Some(())
 }
 
-pub(super) fn cover(path: &Path) -> Option<Retained<NSImage>> {
-    let book = Book::open(path)?;
+pub(super) fn cover(path: &Path, format: &str) -> Option<Retained<NSImage>> {
+    let book = Book::open(path, format)?;
     let bytes = book.image(book.cover_index()?)?;
     let Block::Picture(image, _) = ebook::picture(bytes, &mut 64_000_000, ebook::PAPER)? else {
         return None;
@@ -198,8 +203,8 @@ pub(super) fn cover(path: &Path) -> Option<Retained<NSImage>> {
     Some(image)
 }
 
-pub(super) fn import(path: &Path, paper: NSSize) -> Option<Vec<Block>> {
-    let book = Book::open(path)?;
+pub(super) fn import(path: &Path, format: &str, paper: NSSize) -> Option<Vec<Block>> {
+    let book = Book::open(path, format)?;
     let html = book.markup()?;
     let mut blocks = Vec::new();
     let mut line = String::new();
@@ -261,7 +266,7 @@ pub(super) fn import(path: &Path, paper: NSSize) -> Option<Vec<Block>> {
             b"p" | b"div" | b"hr" | b"li" | b"tr" | b"blockquote" | b"pre" | b"body"
             | b"mbp:pagebreak" => {
                 flush(&mut blocks, &mut line, heading);
-                if name == b"mbp:pagebreak"
+                if (name == b"mbp:pagebreak" || (format == "azw3" && name == b"body"))
                     && start.is_some()
                     && !blocks.is_empty()
                     && !matches!(blocks.last(), Some(Block::PageBreak))
@@ -269,13 +274,23 @@ pub(super) fn import(path: &Path, paper: NSSize) -> Option<Vec<Block>> {
                     blocks.push(Block::PageBreak);
                 }
             }
-            b"img" => {
+            b"img" | b"image" => {
                 if let Some(tag) = start {
                     flush(&mut blocks, &mut line, heading);
                     let attr = |key: &[u8]| std::str::from_utf8(tag.attributes.get(key)?).ok();
-                    let image = attr(b"recindex")
-                        .and_then(|s| s.parse::<u32>().ok())
-                        .and_then(|n| book.image(n.checked_sub(1)? as usize))
+                    let index = if format == "azw3" {
+                        attr(b"src")
+                            .or_else(|| attr(b"xlink:href"))
+                            .or_else(|| attr(b"href"))
+                            .and_then(kf8::resource)
+                    } else {
+                        attr(b"recindex")
+                            .and_then(|s| s.parse::<u32>().ok())
+                            .and_then(|n| n.checked_sub(1))
+                            .map(|n| n as usize)
+                    };
+                    let image = index
+                        .and_then(|n| book.image(n))
                         .and_then(|bytes| ebook::picture(bytes, &mut pixels, paper));
                     if let Some(image) = image {
                         blocks.push(image);
@@ -294,6 +309,7 @@ pub(super) fn import(path: &Path, paper: NSSize) -> Option<Vec<Block>> {
 
 #[cfg(test)]
 pub(super) fn check_book(root: &Path) {
+    kf8::check_book(root);
     let mut output = Vec::new();
     palmdoc(&[b'x', 128, 9], &mut output, 5).unwrap();
     assert_eq!(output, b"xxxxx");
@@ -302,19 +318,19 @@ pub(super) fn check_book(root: &Path) {
     let path = root.join("Test.mobi");
     let mut bytes = std::fs::read("samples/sample.mobi").unwrap();
     std::fs::write(&path, &bytes).unwrap();
-    let book = Book::open(&path).unwrap();
-    assert!(cover(&path).unwrap().isValid());
-    let blocks = import(&path, ebook::PAPER).unwrap();
+    let book = Book::open(&path, "mobi").unwrap();
+    assert!(cover(&path, "mobi").unwrap().isValid());
+    let blocks = import(&path, "mobi", ebook::PAPER).unwrap();
     assert!(blocks.iter().any(|b| matches!(b, Block::Picture(..))));
     assert!(blocks.iter().any(|b| matches!(b, Block::PageBreak)));
     let h = book.offsets[0];
     bytes[h + 13] = 1;
     std::fs::write(&path, &bytes).unwrap();
-    assert!(Book::open(&path).is_none());
+    assert!(Book::open(&path, "mobi").is_none());
     bytes[h + 13] = 0;
     bytes[86..90].fill(0xff);
     std::fs::write(&path, &bytes).unwrap();
-    assert!(Book::open(&path).is_none());
+    assert!(Book::open(&path, "mobi").is_none());
 
     // Two records, no EXTH metadata, no compression and no embedded cover.
     let html =
@@ -338,7 +354,7 @@ pub(super) fn check_book(root: &Path) {
     let book = ebook::Ebook::open(&path, "mobi").unwrap();
     assert_eq!(book.count(), 2);
     assert_eq!(book.text(), "Café & tea\n\n“Second”");
-    assert!(cover(&path).is_none());
+    assert!(cover(&path, "mobi").is_none());
     assert!(super::cover(&path, "mobi").unwrap().isValid());
     for (offset, value) in [(39, 8), (1, 0x48), (13, 1)] {
         let mut invalid = data.clone();

@@ -152,7 +152,8 @@ impl Ebook {
         let paper = NSSize::new(WIDTH, HEIGHT);
         let blocks = match format {
             "epub" => epub::import(path, paper).ok_or_else(|| t("error.epub"))?,
-            "mobi" => mobi::import(path, paper).ok_or_else(|| t("error.mobi"))?,
+            "mobi" => mobi::import(path, format, paper).ok_or_else(|| t("error.mobi"))?,
+            "azw3" => mobi::import(path, format, paper).ok_or_else(|| t("error.azw3"))?,
             _ => return Err(t("error.format")),
         };
         Self::from_blocks(blocks)

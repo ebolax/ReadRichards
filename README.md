@@ -2,24 +2,24 @@
 
 <img src="assets/ReadRichards.png" width="128" alt="ReadRichards app icon">
 
-ReadRichards is a native reader for documents, EPUB and MOBI ebooks and comics for **Apple Silicon Macs running macOS 14 Sonoma or later**. Open a local file for a single session or add it to your Library to pick up where you left off. Your files stay in their original locations.
+ReadRichards is a native reader for documents, ebooks (EPUB, MOBI and AZW3) and comics for **Apple Silicon Macs running macOS 14 Sonoma or later**. Open a local file for a single session or add it to your Library to pick up where you left off. Your files stay in their original locations.
 
 <a href="https://buymeacoffee.com/ebolax" target="_blank">
   <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="45">
 </a>
 <p></p>
 
-[Features](#features) · [Install with Homebrew](#install-with-homebrew) · [First launch and Gatekeeper](#first-launch-and-gatekeeper) · [Getting started](#getting-started) · [Supported formats](#supported-formats) · [EPUB books](#epub-books) · [MOBI books](#mobi-books) · [Library](#library) · [Reading modes](#reading-modes) · [Keyboard and mouse](#keyboard-and-mouse) · [Appearance and language](#appearance-and-language) · [Build and run](#build-and-run)
+[Features](#features) · [Install with Homebrew](#install-with-homebrew) · [First launch and Gatekeeper](#first-launch-and-gatekeeper) · [Getting started](#getting-started) · [Supported formats](#supported-formats) · [EPUB books](#epub-books) · [MOBI books](#mobi-books) · [AZW3 books](#azw3-books) · [Library](#library) · [Reading modes](#reading-modes) · [Keyboard and mouse](#keyboard-and-mouse) · [Appearance and language](#appearance-and-language) · [Build and run](#build-and-run)
 
 ## Features
 
-- **Eleven file formats** — Read PDF, DOC, DOCX, ODT, EPUB, MOBI, RTF and TXT documents, or open CBZ, CBR and CB7 comics without unpacking them.
+- **Twelve file formats** — Read PDF, DOC, DOCX, ODT, EPUB, MOBI, AZW3, RTF and TXT documents, or open CBZ, CBR and CB7 comics without unpacking them.
 - **Drag and drop** — Drop files from Finder onto Library to add them, or drop one file onto Reader to open it without adding it.
 - **Personal library** — Browse covers, search by filename or path, mark favorites and hide books from the main collection.
 - **Automatic resume** — Return to the last page you read in each Library book, even after restarting the app.
 - **Four reading modes** — View single pages or two-page spreads, or scroll continuously up and down or side to side.
 - **Manga and wide pages** — Read right to left, remove gaps between pages and split or rotate wide artwork.
-- **Text search and selection** — Find and select text in PDFs, Word documents, ODT, EPUB, MOBI, RTF and TXT files. Apple’s Live Text can also recognize text in some scanned PDFs.
+- **Text search and selection** — Find and select text in PDFs, Word documents, ODT, EPUB, MOBI, AZW3, RTF and TXT files. Apple’s Live Text can also recognize text in some scanned PDFs.
 - **Reading controls** — Turn pages with the keyboard, pan and zoom with the mouse, or fit pages to the window.
 - **Appearance and language** — Choose a light or dark theme, change the interface font and switch between English, Turkish, German, Spanish and French.
 
@@ -97,7 +97,7 @@ For example, open a comic with ⌘O, turn to page 3 and click **Add to Library**
 
 ## Supported formats
 
-You can read one local, unencrypted document at a time. All eleven formats support the four [reading modes](#reading-modes), cover thumbnails and saved progress in the Library.
+You can read one local, unencrypted document at a time. All twelve formats support the four [reading modes](#reading-modes), cover thumbnails and saved progress in the Library.
 
 | Format | What to expect |
 | --- | --- |
@@ -106,6 +106,7 @@ You can read one local, unencrypted document at a time. All eleven formats suppo
 | **ODT** | Read OpenDocument Text (`.odt`) files without installing LibreOffice. Search, select and copy text while keeping the original file unchanged. |
 | **EPUB** | Read DRM-free ebooks in chapter order, search across chapters and select text. See [EPUB books](#epub-books) for layout details. |
 | **MOBI** | Read classic DRM-free Mobipocket books with text and embedded images. See [MOBI books](#mobi-books) for compatibility. |
+| **AZW3** | Read DRM-free Kindle Format 8 books with embedded raster images. See [AZW3 books](#azw3-books) for compatibility. |
 | **RTF** | Read formatted text, including older RTF files with Turkish characters. |
 | **TXT** | A fixed-width font preserves indentation and displays markup literally. Use UTF-8 (with or without a byte order mark) or UTF-16 with a byte order mark. |
 | **CBZ, CBR, CB7** | Read comics in ZIP, RAR or 7-Zip archives without unpacking them. Pages are images, so text search, selection and copying are unavailable. |
@@ -136,9 +137,17 @@ Open a classic DRM-free `.mobi` file with **⌘O** or drop it onto the Library t
 
 **Try it with [sample.mobi](samples/sample.mobi).** Search for `declaração dos direitos humanos` with **⌘F** to jump to the Portuguese text. Drag across a line and press **⌘C** to copy it.
 
-**Compatibility** — Classic MOBI text can be uncompressed or PalmDOC-compressed and encoded in UTF-8 or Windows-1252. The reader uses the classic section of compatible hybrid books. KF8-only books, AZW3, HUFF/CDIC compression and encrypted books are unsupported. The reader ignores scripts and external images. Original fonts and styling may differ.
+**Compatibility** — Classic MOBI text can be uncompressed or PalmDOC-compressed and encoded in UTF-8 or Windows-1252. The reader uses the classic section of compatible hybrid books. For standalone Kindle Format 8 books, see [AZW3 books](#azw3-books). HUFF/CDIC compression and encrypted books are unsupported. The reader ignores scripts and external images. Original fonts and styling may differ.
 
 **Import limits** — Files can be up to 256 MiB, with up to 16 million bytes of decompressed markup and 8 million bytes of extracted text. Each embedded image can be up to 32 MiB.
+
+### AZW3 books
+
+Open a DRM-free `.azw3` file with **⌘O** or drop it onto the Library to save your progress. ReadRichards reconstructs each chapter from the Kindle Format 8 (KF8) indexes, resolves embedded raster images and starts each section on a new page. AZW3 shares the Rust layout engine with EPUB and MOBI.
+
+**Try it with [sample.azw3](samples/sample.azw3).** Press **⌘F** and search for `Alice's Evidence` to reach Chapter XII of *Alice’s Adventures in Wonderland*.
+
+**Compatibility** — ReadRichards supports standalone KF8 books with indexed UTF-8 text, either uncompressed or compressed with PalmDOC. The [MOBI import limits](#mobi-books) also apply. The reader uses simplified formatting and skips publisher stylesheets, embedded fonts and scripts. DRM, HUFF/CDIC compression and fixed-layout rendering are unsupported.
 
 ### Comic archives
 
@@ -236,9 +245,9 @@ Reader preferences apply across documents and launches. Each Library book keeps 
 
 ### Text search and Live Text
 
-Press **⌘F** in a PDF, DOC, DOCX, ODT, EPUB, MOBI, RTF or TXT document, enter a word or phrase and press Return. Search ignores case and highlights matches. Use **⌘G** and **⇧⌘G** to move between results. Navigation wraps at either end. In PDFs, a plus sign after the result count means the search is still running.
+Press **⌘F** in a PDF, DOC, DOCX, ODT, EPUB, MOBI, AZW3, RTF or TXT document, enter a word or phrase and press Return. Search ignores case and highlights matches. Use **⌘G** and **⇧⌘G** to move between results. Navigation wraps at either end. In PDFs, a plus sign after the result count means the search is still running.
 
-**Live Text is available only in PDFs.** Depending on the scan, you may be able to search for a printed word even when the page has no embedded text. In DOC, DOCX, ODT, EPUB, MOBI, RTF and TXT files, search covers only imported text. For example, a word in an ODT paragraph is searchable, but the same word inside an embedded image is not.
+**Live Text is available only in PDFs.** Depending on the scan, you may be able to search for a printed word even when the page has no embedded text. In DOC, DOCX, ODT, EPUB, MOBI, AZW3, RTF and TXT files, search covers only imported text. For example, a word in an ODT paragraph is searchable, but the same word inside an embedded image is not.
 
 ## Appearance and language
 
@@ -291,11 +300,11 @@ cargo build --locked --bin readrichards
 cargo test --locked
 ```
 
-The [AppKit smoke test](src/smoke.rs) requires a graphical macOS session and uses generated PDFs, temporary copies of the Word, ODT, EPUB, MOBI, RTF, TXT and comic samples, settings and a database. The invalid-file test can produce a Core Graphics warning even when the test passes.
+The [AppKit smoke test](src/smoke.rs) requires a graphical macOS session and uses generated PDFs, temporary copies of the Word, ODT, EPUB, MOBI, AZW3, RTF, TXT and comic samples, settings and a database. The invalid-file test can produce a Core Graphics warning even when the test passes.
 
 ### Sample documents
 
-The [samples/](samples/) folder contains documents for manual testing. Press **⌘O** and choose [sample.pdf](samples/sample.pdf), [sample.doc](samples/sample.doc), [sample.docx](samples/sample.docx), [sample.odt](samples/sample.odt), [sample.epub](samples/sample.epub), [sample.mobi](samples/sample.mobi), [sample.rtf](samples/sample.rtf), [sample.txt](samples/sample.txt), [sample.cbz](samples/sample.cbz), [sample.cbr](samples/sample.cbr) or [sample.cb7](samples/sample.cb7) to try Reader without adding the file to your Library. Each comic sample contains four pages.
+The [samples/](samples/) folder contains documents for manual testing. Press **⌘O** and choose [sample.pdf](samples/sample.pdf), [sample.doc](samples/sample.doc), [sample.docx](samples/sample.docx), [sample.odt](samples/sample.odt), [sample.epub](samples/sample.epub), [sample.mobi](samples/sample.mobi), [sample.azw3](samples/sample.azw3), [sample.rtf](samples/sample.rtf), [sample.txt](samples/sample.txt), [sample.cbz](samples/sample.cbz), [sample.cbr](samples/sample.cbr) or [sample.cb7](samples/sample.cb7) to try Reader without adding the file to your Library. Each comic sample contains four pages.
 
 ### Interface translations
 
