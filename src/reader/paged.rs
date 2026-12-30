@@ -1,4 +1,4 @@
-//! Shared AppKit viewport for comic images and native text pages.
+//! Shared AppKit viewport for comics, EPUB and TextKit pages.
 mod archive;
 mod epub;
 mod text;
@@ -28,10 +28,13 @@ use std::{
 use text::TextDocument;
 
 fn is_text(format: &str) -> bool {
-    matches!(format, "doc" | "docx" | "odt" | "epub" | "rtf" | "txt")
+    matches!(format, "doc" | "docx" | "odt" | "rtf" | "txt")
 }
 
 pub(super) fn count(path: &Path, format: &str) -> Result<usize, &'static str> {
+    if format == "epub" {
+        return Ok(epub::Epub::open(path)?.count());
+    }
     if is_text(format) {
         return Ok(TextDocument::open(path, format)?.count());
     }
@@ -41,6 +44,7 @@ pub(super) fn count(path: &Path, format: &str) -> Result<usize, &'static str> {
 enum Content {
     Comic(Book),
     Text(TextDocument),
+    Epub(Box<epub::Epub>),
 }
 
 impl Content {
@@ -48,11 +52,15 @@ impl Content {
         match self {
             Self::Comic(book) => book.pages[index].size,
             Self::Text(_) => text::PAPER,
+            Self::Epub(_) => epub::PAPER,
         }
     }
 }
 
 pub(super) fn cover(path: &Path, format: &str) -> Option<Retained<NSImage>> {
+    if format == "epub" {
+        return Some(epub::Epub::open(path).ok()?.cover());
+    }
     if is_text(format) {
         return Some(TextDocument::open(path, format).ok()?.cover());
     }
@@ -109,6 +117,56 @@ define_class!(
             self.draw_pages(dirty);
         }
 
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, event: &NSEvent) {
+            if !self.select_epub(event, true) {
+                // SAFETY: Forward other backends to the standard NSView responder.
+                unsafe { let _: () = msg_send![super(self), mouseDown: event]; }
+            }
+        }
+
+        #[unsafe(method(mouseDragged:))]
+        fn mouse_dragged(&self, event: &NSEvent) {
+            if !self.select_epub(event, false) {
+                // SAFETY: Forward other backends to the standard NSView responder.
+                unsafe { let _: () = msg_send![super(self), mouseDragged: event]; }
+            }
+        }
+
+        #[unsafe(method(mouseUp:))]
+        fn mouse_up(&self, event: &NSEvent) {
+            if let Content::Epub(book) = &self.ivars().content {
+                book.end_drag();
+            } else {
+                // SAFETY: Forward other backends to the standard NSView responder.
+                unsafe { let _: () = msg_send![super(self), mouseUp: event]; }
+            }
+        }
+
+        #[unsafe(method(validateMenuItem:))]
+        fn validate_menu_item(&self, item: &objc2_app_kit::NSMenuItem) -> bool {
+            if item.action() == Some(sel!(copy:)) {
+                matches!(&self.ivars().content, Content::Epub(book) if book.has_selection())
+            } else if item.action() == Some(sel!(selectAll:)) {
+                matches!(self.ivars().content, Content::Epub(_))
+            } else {
+                true
+            }
+        }
+
+        #[unsafe(method(selectAll:))]
+        fn select_all(&self, _: Option<&objc2::runtime::AnyObject>) {
+            if let Content::Epub(book) = &self.ivars().content {
+                book.select_page(self.ivars().page.get() - 1);
+                self.setNeedsDisplay(true);
+            }
+        }
+
+        #[unsafe(method(copy:))]
+        fn copy_selection(&self, _: Option<&objc2::runtime::AnyObject>) {
+            self.copy_to(&objc2_app_kit::NSPasteboard::generalPasteboard());
+        }
+
         #[unsafe(method(pagesScrolled:))]
         fn scrolled(&self, _: &NSNotification) {
             self.update_progress();
@@ -117,6 +175,66 @@ define_class!(
 );
 
 impl Canvas {
+    fn copy_to(&self, board: &objc2_app_kit::NSPasteboard) {
+        if let Content::Epub(book) = &self.ivars().content
+            && let Some(text) = book.selected_text()
+        {
+            board.clearContents();
+            // SAFETY: Write a plain string using AppKit's standard string type.
+            board.setString_forType(&objc2_foundation::NSString::from_str(&text), unsafe {
+                objc2_app_kit::NSPasteboardTypeString
+            });
+        }
+    }
+
+    fn select_epub(&self, event: &NSEvent, begin: bool) -> bool {
+        let Content::Epub(book) = &self.ivars().content else {
+            return false;
+        };
+        if begin && let Some(window) = self.window() {
+            window.makeFirstResponder(Some(self));
+        }
+        if !begin {
+            self.autoscroll(event);
+        }
+        let p = self.convertPoint_fromView(event.locationInWindow(), None);
+        for sheet in self.ivars().sheets.borrow().iter() {
+            let r = sheet.frame;
+            if self.mouse_inRect(p, r) {
+                book.drag(
+                    sheet.index,
+                    NSPoint::new(
+                        (p.x - r.origin.x) * epub::PAPER.width / r.size.width,
+                        (p.y - r.origin.y) * epub::PAPER.height / r.size.height,
+                    ),
+                    begin,
+                );
+                self.setNeedsDisplay(true);
+                break;
+            }
+        }
+        true
+    }
+
+    fn reveal_epub_selection(&self, book: &epub::Epub, index: usize) {
+        let frame = self
+            .ivars()
+            .sheets
+            .borrow()
+            .iter()
+            .find(|s| s.index == index)
+            .map(|s| s.frame);
+        if let Some(frame) = frame
+            && let Some(target) = book.selection_rect(index, frame)
+        {
+            self.scrollRectToVisible(target);
+        }
+        if let Some(window) = self.window() {
+            window.makeFirstResponder(Some(self));
+        }
+        self.setNeedsDisplay(true);
+    }
+
     fn draw_pages(&self, dirty: NSRect) {
         let s = self.ivars();
         for sheet in s.sheets.borrow().iter() {
@@ -126,6 +244,14 @@ impl Canvas {
                 || r.origin.y + r.size.height <= dirty.origin.y
                 || r.origin.y >= dirty.origin.y + dirty.size.height
             {
+                continue;
+            }
+            if let Content::Epub(book) = &s.content {
+                book.draw(
+                    sheet.index,
+                    r,
+                    self.window().map_or(1., |w| w.backingScaleFactor()),
+                );
                 continue;
             }
             let Content::Comic(book) = &s.content else {
@@ -214,7 +340,7 @@ impl Paged {
     fn text(&self) -> Option<&TextDocument> {
         match &self.canvas.ivars().content {
             Content::Text(text) => Some(text),
-            Content::Comic(_) => None,
+            Content::Comic(_) | Content::Epub(_) => None,
         }
     }
 
@@ -224,7 +350,9 @@ impl Paged {
         format: &str,
         area: NSRect,
     ) -> Result<Self, &'static str> {
-        let content = if is_text(format) {
+        let content = if format == "epub" {
+            Content::Epub(Box::new(epub::Epub::open(path)?))
+        } else if is_text(format) {
             Content::Text(TextDocument::open(path, format)?)
         } else {
             Content::Comic(Book::open(path, format)?)
@@ -408,40 +536,60 @@ impl Paged {
 
 impl DocumentReader for Paged {
     fn capabilities(&self) -> ReaderCapabilities {
-        let text = self.text().is_some();
+        let text = !matches!(self.canvas.ivars().content, Content::Comic(_));
         ReaderCapabilities {
             search: text,
             selection: text,
         }
     }
     fn search(&self, query: &str) {
-        if let Some(text) = self.text() {
+        if let Content::Epub(book) = &self.canvas.ivars().content {
+            book.search(query);
+            self.canvas.setNeedsDisplay(true);
+        } else if let Some(text) = self.text() {
             text.search(query);
         }
     }
     fn match_count(&self) -> usize {
+        if let Content::Epub(book) = &self.canvas.ivars().content {
+            return book.match_count();
+        }
         self.text().map_or(0, TextDocument::match_count)
     }
     fn show_match(&self, index: usize) {
-        if let Some(text) = self.text()
-            && let Some((page, range)) = text.hit(index)
-            && let Some(reader) = self
-                .canvas
-                .ivars()
-                .controller
-                .borrow()
-                .as_ref()
-                .and_then(Weak::load)
-        {
-            reader.render(page + 1);
-            text.select(page, range);
+        let s = self.canvas.ivars();
+        let Some(reader) = s.controller.borrow().as_ref().and_then(Weak::load) else {
+            return;
+        };
+        match &s.content {
+            Content::Text(text) => {
+                if let Some((page, range)) = text.hit(index) {
+                    reader.render(page + 1);
+                    text.select(page, range);
+                }
+            }
+            Content::Epub(book) => {
+                if let Some(page) = book.select_match(index) {
+                    reader.render(page + 1);
+                    self.canvas.reveal_epub_selection(book, page);
+                }
+            }
+            Content::Comic(_) => {}
         }
     }
     fn select_page_text(&self) -> bool {
+        if let Content::Epub(book) = &self.canvas.ivars().content {
+            let selected = book.select_page(self.page() - 1);
+            self.canvas.setNeedsDisplay(true);
+            return selected;
+        }
         self.text()
             .is_some_and(|text| text.select_page(self.page() - 1))
     }
     fn selected_text(&self) -> Option<String> {
+        if let Content::Epub(book) = &self.canvas.ivars().content {
+            return book.selected_text();
+        }
         self.text()?.selected_text()
     }
 
@@ -455,6 +603,7 @@ impl DocumentReader for Paged {
         match &self.canvas.ivars().content {
             Content::Comic(book) => book.pages.len(),
             Content::Text(text) => text.count(),
+            Content::Epub(book) => book.count(),
         }
     }
     fn page(&self) -> usize {
@@ -677,4 +826,30 @@ pub(super) fn check_archive(mtm: MainThreadMarker) {
             );
         }
     }
+}
+
+#[cfg(test)]
+pub(super) fn check_epub_selection(view: &NSView, heading: &str) {
+    use objc2_app_kit::{NSEventModifierFlags, NSEventType, NSPasteboard, NSPasteboardTypeString};
+    let canvas = view.downcast_ref::<Canvas>().unwrap();
+    let frame = canvas.ivars().sheets.borrow()[0].frame;
+    let window = canvas.window().unwrap();
+    let event = |kind, x: f64| {
+        let point = NSPoint::new(
+            frame.origin.x + x * frame.size.width,
+            frame.origin.y + 60. * frame.size.height / epub::PAPER.height,
+        );
+        NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+            kind, canvas.convertPoint_toView(point, None), NSEventModifierFlags::empty(),
+            0., window.windowNumber(), None, 1, 1, 1.).unwrap()
+    };
+    canvas.mouseDown(&event(NSEventType::LeftMouseDown, 0.05));
+    canvas.mouseDragged(&event(NSEventType::LeftMouseDragged, 0.95));
+    canvas.mouseUp(&event(NSEventType::LeftMouseUp, 0.95));
+    let board = NSPasteboard::pasteboardWithUniqueName();
+    canvas.copy_to(&board);
+    let copied = board
+        .stringForType(unsafe { NSPasteboardTypeString })
+        .unwrap();
+    assert_eq!(copied.to_string(), heading);
 }

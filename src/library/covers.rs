@@ -27,8 +27,18 @@ impl Covers {
     pub(super) fn key(item: &Entry) -> Option<String> {
         let m = item.path.metadata().ok()?;
         m.is_file().then(|| {
+            // Old EPUB covers were rendered by TextKit.
+            let suffix = if item
+                .path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("epub"))
+            {
+                "-epub1"
+            } else {
+                ""
+            };
             format!(
-                "cover-{}-{}-{}-{}-{}-{}-{}-{}.tiff",
+                "cover-{}-{}-{}-{}-{}-{}-{}-{}{suffix}.tiff",
                 item.id,
                 m.dev(),
                 m.ino(),
@@ -67,6 +77,7 @@ impl Covers {
                     if let Some(stamp) = name
                         .strip_prefix("cover-")
                         .and_then(|s| s.strip_suffix(".tiff"))
+                        .map(|s| s.strip_suffix("-epub1").unwrap_or(s))
                         && stamp.split('-').count() == 8
                         && stamp.split('-').all(|n| n.parse::<u64>().is_ok())
                     {

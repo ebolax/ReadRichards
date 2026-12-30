@@ -109,15 +109,19 @@ You can read one local, unencrypted document at a time. All ten formats support 
 | **TXT** | A fixed-width font preserves indentation and displays markup literally. Use UTF-8 (with or without a byte order mark) or UTF-16 with a byte order mark. |
 | **CBZ, CBR, CB7** | Read comics in ZIP, RAR or 7-Zip archives without unpacking them. Pages are images, so text search, selection and copying are unavailable. |
 
-### Page layout for Word, ODT, EPUB, RTF and TXT files
+### Page layout for Word, ODT, RTF and TXT files
 
-ReadRichards uses macOS TextKit to lay out DOC, DOCX, ODT, EPUB, RTF and TXT files on A4 pages. Zooming or resizing the window keeps page numbers stable. Page breaks and fonts may differ from the original application. Complex tables, fields, charts and embedded objects may change or be omitted.
+ReadRichards uses macOS TextKit to lay out DOC, DOCX, ODT, RTF and TXT files on A4 pages. Zooming or resizing the window keeps page numbers stable. Page breaks and fonts may differ from the original application. Complex tables, fields, charts and embedded objects may change or be omitted.
 
 ### EPUB books
 
 Open a DRM-free `.epub` file with **⌘O** or drop it onto Reader. To save your place, click **Add to Library** while reading. You can also drop the book directly onto Library and double-click its cover to start reading.
 
-ReadRichards follows the reading order defined in the book. It lays out UTF-8 XHTML chapters on A4 pages with headings, paragraphs and embedded raster images. The Library cover shows the first rendered page. Page numbers may differ from those in other ebook readers.
+ReadRichards uses its own Rust layout engine for EPUB. It follows the book’s reading order and lays out UTF-8 XHTML chapters with headings, paragraphs and embedded raster images. The engine uses `cosmic-text` for text shaping and line breaks and Swash for drawing glyphs. The Library cover shows the first rendered page.
+
+Pages keep their A4 dimensions as you zoom or resize the window. Drag across text and press **⌘C** to copy it. **⌘A** selects the current page when the book has focus.
+
+**Returning to a book opened in an earlier version?** The Library saves a page number. The new engine can break lines and pages differently, so the same page number may show a different passage. Use **⌘F** to find a phrase near your previous position.
 
 **Try it with [sample.epub](samples/sample.epub).** Press **⌘F**, type `artificial intelligence` and press Return. The match takes you to the last chapter. You can select and copy text from any chapter.
 

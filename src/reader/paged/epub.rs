@@ -1,24 +1,27 @@
 //! Read EPUB resources in memory. XHTML is data, never a web view or a file URL.
 use super::archive;
-use objc2::{AnyThread, rc::Retained, runtime::AnyObject};
-use objc2_app_kit::{
-    NSAttributedStringAttachmentConveniences, NSFont, NSFontAttributeName, NSTextAttachment,
-};
-use objc2_foundation::{
-    NSAttributedString, NSDictionary, NSMutableAttributedString, NSPoint, NSRect, NSSize, NSString,
-    ns_string,
-};
+mod engine;
+pub(super) use engine::{Epub, PAPER};
+use objc2::rc::Retained;
+use objc2_app_kit::NSImage;
+use objc2_foundation::NSSize;
 use percent_encoding::percent_decode_str;
 use quick_xml::escape::{resolve_html5_entity, resolve_xml_entity};
 use roxmltree::{Document, Node, ParsingOptions};
 use std::{collections::HashMap, fs::File, io::Read, path::Path};
 use zip::ZipArchive;
 
+enum Block {
+    Paragraph { text: String, heading: bool },
+    Picture(Retained<NSImage>, NSSize),
+}
+
 struct Book {
     zip: ZipArchive<File>,
     remaining_bytes: u64,
     pixels: usize,
-    output: Retained<NSMutableAttributedString>,
+    blocks: Vec<Block>,
+    text_bytes: usize,
     paper: NSSize,
     line: String,
     space: bool,
@@ -123,36 +126,15 @@ impl Book {
         Some(normalize_entities(s))
     }
 
-    fn append_block(&self, block: &NSAttributedString) {
-        if self.output.length() != 0 {
-            self.output
-                .appendAttributedString(&NSAttributedString::from_nsstring(ns_string!("\n\n")));
-        }
-        self.output.appendAttributedString(block);
-    }
-
     fn flush(&mut self, heading: bool) {
         self.space = false;
-        if self.line.is_empty() {
-            return;
+        if !self.line.is_empty() {
+            self.text_bytes += self.line.len() + 2;
+            self.blocks.push(Block::Paragraph {
+                text: std::mem::take(&mut self.line),
+                heading,
+            });
         }
-        let font = if heading {
-            NSFont::boldSystemFontOfSize(21.)
-        } else {
-            NSFont::systemFontOfSize(15.)
-        };
-        // SAFETY: The font attribute takes an NSFont.
-        unsafe {
-            let attrs =
-                NSDictionary::<NSString, AnyObject>::from_slices(&[NSFontAttributeName], &[&font]);
-            let text = NSAttributedString::initWithString_attributes(
-                NSAttributedString::alloc(),
-                &NSString::from_str(&self.line),
-                Some(&attrs),
-            );
-            self.append_block(&text);
-        }
-        self.line.clear();
     }
 
     fn picture(&mut self, chapter: &str, src: &str) -> Option<()> {
@@ -169,20 +151,13 @@ impl Book {
         let scale = (self.paper.width / w)
             .min((self.paper.height - 32.) / h)
             .min(1.);
-        let attachment = NSTextAttachment::new();
-        attachment.setImage(Some(&image));
-        attachment.setBounds(NSRect::new(
-            NSPoint::ZERO,
-            NSSize::new(w * scale, h * scale),
-        ));
-        self.append_block(&NSAttributedString::attributedStringWithAttachment(
-            &attachment,
-        ));
+        self.blocks
+            .push(Block::Picture(image, NSSize::new(w * scale, h * scale)));
         Some(())
     }
 
     fn render(&mut self, node: Node<'_, '_>, chapter: &str, depth: usize) -> Option<()> {
-        if depth > 96 || self.output.length() + self.line.len() > 8_000_000 {
+        if depth > 96 || self.text_bytes + self.line.len() > 8_000_000 {
             return None;
         }
         if node.is_text() {
@@ -254,12 +229,12 @@ impl Book {
     }
 }
 
-pub(super) fn import(path: &Path, paper: NSSize) -> Option<Retained<NSMutableAttributedString>> {
-    let file = File::open(path).ok()?;
-    if file.metadata().ok()?.len() > 512 << 20 {
+fn import(path: &Path, paper: NSSize) -> Option<Vec<Block>> {
+    let metadata = path.metadata().ok()?;
+    if !metadata.is_file() || metadata.len() > 512 << 20 {
         return None;
     }
-    let zip = ZipArchive::new(file).ok()?;
+    let zip = ZipArchive::new(File::open(path).ok()?).ok()?;
     if zip.len() > 20_000 {
         return None;
     }
@@ -268,7 +243,8 @@ pub(super) fn import(path: &Path, paper: NSSize) -> Option<Retained<NSMutableAtt
         remaining_bytes: 128 << 20,
         pixels: 128_000_000,
         paper,
-        output: NSMutableAttributedString::new(),
+        blocks: Vec::new(),
+        text_bytes: 0,
         line: String::new(),
         space: false,
     };
@@ -315,11 +291,12 @@ pub(super) fn import(path: &Path, paper: NSSize) -> Option<Retained<NSMutableAtt
         book.render(content, &chapter, 0)?;
         book.flush(false);
     }
-    (book.output.length() <= 8_000_000).then_some(book.output)
+    (book.text_bytes <= 8_000_000).then_some(book.blocks)
 }
 
 #[cfg(test)]
 pub(super) fn check_book(root: &Path) {
+    engine::check_layout();
     use std::io::Write;
     use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -361,8 +338,8 @@ pub(super) fn check_book(root: &Path) {
     zip.write_all(&std::fs::read(root.join("part/10.tif")).unwrap())
         .unwrap();
     zip.finish().unwrap();
-    let book = import(&path, NSSize::new(499., 746.)).unwrap();
-    let text = book.string().to_string();
+    let book = Epub::open(&path).unwrap();
+    let text = book.text();
     assert_eq!(
         text.lines().filter(|s| !s.is_empty()).collect::<Vec<_>>(),
         [
@@ -372,6 +349,13 @@ pub(super) fn check_book(root: &Path) {
             "“Son\u{a0}bölüm” — … &ldquo; &rdquo;"
         ]
     );
+    book.search("文字");
+    assert_eq!(book.select_match(0), Some(0));
+    assert_eq!(book.selected_text().as_deref(), Some("文字"));
+    book.search("BÖLÜM");
+    assert_eq!(book.match_count(), 2);
+    book.search(".*");
+    assert_eq!(book.match_count(), 0);
     assert_eq!(super::count(&path, "epub"), Ok(1));
     assert!(super::cover(&path, "epub").unwrap().isValid());
     assert!(resolve("Book/file.xhtml", "../../outside").is_none());

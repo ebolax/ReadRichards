@@ -838,6 +838,9 @@ impl Reader {
             ("Lorem ipsum", "LOREM", "id sapien")
         };
         assert!(doc.selected_text().unwrap().contains(first));
+        if epub {
+            paged::check_epub_selection(doc.focus_view(), first);
+        }
         let window = doc.view().window().unwrap();
         crate::smoke::press_key(
             &objc2_app_kit::NSApplication::sharedApplication(self.mtm()),

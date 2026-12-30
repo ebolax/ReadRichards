@@ -79,17 +79,12 @@ impl TextDocument {
     pub fn open(path: &Path, format: &str) -> Result<Self, &'static str> {
         let invalid = t(match format {
             "txt" => "error.txt",
-            "epub" => "error.epub",
             "odt" => "error.odt",
             "rtf" => "error.rtf",
             _ => "error.word",
         });
         if !path.is_file() {
             return Err(invalid);
-        }
-        if format == "epub" {
-            let content = super::epub::import(path, Self::body()).ok_or(invalid)?;
-            return Self::paginate(&content, invalid);
         }
         let url = NSURL::from_file_path(path).ok_or(invalid)?;
         let data = NSData::initWithContentsOfURL(NSData::alloc(), &url).ok_or(invalid)?;
