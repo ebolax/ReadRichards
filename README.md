@@ -304,6 +304,16 @@ The script checks that the package versions in `Cargo.toml` and `Cargo.lock` agr
 
 The script includes the app and font licenses and verifies the ad hoc signature, ARM64 architecture and archives. Notarization and publication are separate steps.
 
+## Publish a GitHub release
+
+Use [release.sh](scripts/release.sh) from a clean `main` checkout with push access to `ebolax/ReadRichards`. Authenticate the GitHub CLI with `gh auth login` and run the [development checks](#development-checks) first. Review third-party licenses before publishing.
+
+**Running this command publishes a release.** For example, to publish version 0.4.4, run `./scripts/release.sh 0.4.4`. To build local packages only, use `./scripts/build.sh`.
+
+The script accepts a stable `X.Y.Z` version. If the version changes, it updates and commits `Cargo.toml` and `Cargo.lock`. It then builds the ARM64 packages, pushes `main` and the `vX.Y.Z` tag atomically to `origin`, and publishes the DMG and ZIP as the latest GitHub release. The release uses the same ad hoc signature as the local build.
+
+For 0.x releases, GitHub generates the release notes. Starting with 1.0.0, add and commit one non-empty `## X.Y.Z` section in `CHANGELOG.md` before running the script. If a push or upload fails, check GitHub for an existing release before retrying. The script can reuse a tag pointing to the same commit.
+
 ## Version and cache maintenance
 
 Run these commands from the repository root on macOS.
