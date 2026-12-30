@@ -338,6 +338,12 @@ The script rejects prereleases and versions older than the current package versi
 
 For 0.x releases, GitHub generates the release notes. Starting with 1.0.0, add and commit one non-empty `## X.Y.Z` section in `CHANGELOG.md` before running the script. If a push or upload fails, check GitHub for an existing release before retrying. The script can reuse a tag pointing to the same commit.
 
+### Replace packages on an existing release
+
+Run `RC_REPACK=1 ./scripts/release.sh X.Y.Z` from a clean `main` checkout at the release commit. The package version must match `X.Y.Z`, the remote tag `vX.Y.Z` must point to HEAD and the GitHub release must already exist. The script rebuilds and uploads only the DMG and ZIP. It leaves the version, Git history, tags and release notes unchanged.
+
+**Back up the existing packages first.** GitHub CLI's `--clobber` deletes matching assets before uploading replacements. If the upload fails, check both assets and rerun the same command to restore missing packages. Verify any published checksums after replacement.
+
 ## Version and cache maintenance
 
 Run these checks from the repository root. They leave build artifacts intact.

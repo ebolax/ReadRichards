@@ -17,20 +17,25 @@ clean_main() {
 
 number='(0|[1-9][0-9]*)'
 if [[ $# != 1 || ! ${1:-} =~ ^$number\.$number\.$number$ ]]; then
-    echo "usage: scripts/release.sh X.Y.Z" >&2
+    echo "usage: [RC_REPACK=1] scripts/release.sh X.Y.Z" >&2
     exit 2
 fi
 version="$1"
 tag="v$version"
+repack="${RC_REPACK:-0}"
+[[ "$repack" == 0 || "$repack" == 1 ]] || fail "RC_REPACK must be 0 or 1."
 clean_main
 current="$(scripts/set-version.sh)"
+if [[ "$repack" == 1 && "$version" != "$current" ]]; then
+    fail "Repacking requires the current package version ($current)."
+fi
 if [[ "$(printf '%s\n' "${current%%-*}" "$version" | sort -V | tail -1)" != "$version" ]]; then
     fail "Version $version is older than $current."
 fi
 
 # ReadRichards keeps CHANGELOG.md empty until 1.0.0.
 notes_args=(--generate-notes)
-if [[ "$version" != 0.* ]]; then
+if [[ "$repack" == 0 && "$version" != 0.* ]]; then
     notes="$(awk -v version="$version" '
         $1 == "##" {
             selected = ($2 == version)
@@ -54,14 +59,22 @@ esac
 repo="github.com/${repo%.git}"
 [[ "$repo" == github.com/ebolax/ReadRichards ]] || fail "Expected origin to point to ebolax/ReadRichards."
 gh auth status --hostname github.com
-remote_tag="$(git ls-remote --refs origin "refs/tags/$tag")"
-if [[ -n "$remote_tag" ]]; then
+check_remote_release() {
+    local remote_tag
+    remote_tag="$(git ls-remote --refs "$url" "refs/tags/$tag")"
+    if [[ -z "$remote_tag" ]]; then
+        [[ "$repack" == 0 ]] || fail "Missing remote tag $tag."
+        return
+    fi
     [[ "$current" == "$version" && "${remote_tag%%[[:space:]]*}" == "$(git rev-parse HEAD)" ]] ||
         fail "Remote tag $tag already exists at another revision."
-    if gh release view "$tag" --repo "$repo" >/dev/null; then
+    if [[ "$repack" == 1 ]]; then
+        gh release view "$tag" --repo "$repo" >/dev/null || fail "Cannot verify existing release $tag."
+    elif gh release view "$tag" --repo "$repo" >/dev/null; then
         fail "Release $tag already exists."
     fi
-fi
+}
+check_remote_release
 if git show-ref --verify --quiet "refs/tags/$tag"; then
     [[ "$current" == "$version" && "$(git rev-parse "refs/tags/$tag")" == "$(git rev-parse HEAD)" ]] ||
         fail "Local tag $tag already exists at another revision."
@@ -83,6 +96,11 @@ stage="artifacts/$name"
 [[ -s "$stage/$name.dmg" && -s "$stage/$name.zip" ]] || fail "Missing DMG or ZIP."
 clean_main
 [[ "$(git rev-parse HEAD)" == "$commit" ]] || fail "HEAD changed during packaging."
+
+if [[ "$repack" == 1 ]]; then
+    check_remote_release
+    exec gh release upload "$tag" "$stage/$name.dmg" "$stage/$name.zip" --repo "$repo" --clobber
+fi
 
 # A retry after a failed push or upload can reuse the same lightweight tag.
 if ! git show-ref --verify --quiet "refs/tags/$tag"; then
