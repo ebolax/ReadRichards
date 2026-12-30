@@ -263,7 +263,7 @@ ReadRichards stores its data in `~/Library/Application Support/org.ebolax.readri
 
 ## Build and run
 
-ReadRichards uses Rust, AppKit and PDFKit. Install Xcode developer tools and native ARM64 Rust 1.101 or later. Both the Cargo package and executable are named `readrichards`. The [Cargo configuration](.cargo/config.toml) targets `aarch64-apple-darwin` and sets the minimum macOS version to 14.0. Run these commands from the repository root.
+ReadRichards uses Rust, AppKit and PDFKit. Install Xcode developer tools and native ARM64 Rust 1.101 or later. The project selects the `stable` channel through [rust-toolchain.toml](rust-toolchain.toml). Both the Cargo package and executable are named `readrichards`. The [Cargo configuration](.cargo/config.toml) targets `aarch64-apple-darwin` and sets the minimum macOS version to 14.0. Run these commands from the repository root.
 
 ```sh
 cargo run --locked --bin readrichards
