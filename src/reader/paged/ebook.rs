@@ -1,5 +1,5 @@
 //! Fixed-page ebook layout. All ranges refer to byte offsets in the same UTF-8 string.
-use super::{archive, epub, mobi};
+use super::{archive, epub, fb2, mobi};
 use crate::{i18n::t, window::rect};
 use cosmic_text::{
     Attrs, AttrsList, BidiParagraphs, Family, FontSystem, LayoutGlyph, ShapeLine, Shaping, Weight,
@@ -153,6 +153,7 @@ impl Ebook {
         let blocks = match format {
             "epub" => epub::import(path, paper).ok_or_else(|| t("error.epub"))?,
             "mobi" => mobi::import(path, format, paper).ok_or_else(|| t("error.mobi"))?,
+            "fb2" => fb2::import(path, paper).ok_or_else(|| t("error.fb2"))?,
             "azw3" => mobi::import(path, format, paper).ok_or_else(|| t("error.azw3"))?,
             _ => return Err(t("error.format")),
         };

@@ -1,9 +1,9 @@
 [package]
 name = "readrichards"
-version = "0.5.3"
+version = "0.5.4"
 edition = "2024"
 rust-version = "1.101"
-description = "A native PDF, EPUB, MOBI, AZW3, Word, text and comic book reader for Apple Silicon Macs"
+description = "A native PDF, EPUB, MOBI, AZW3, FB2, Word, text and comic book reader for Apple Silicon Macs"
 authors = ["ebolax"]
 repository = "https://github.com/ebolax/ReadRichards"
 license = "MIT"
@@ -12,6 +12,7 @@ exclude = ["/artifacts"]
 
 [dependencies]
 anyhow = "1.0"
+base64 = "0.22"
 cosmic-text = { version = "0.15", default-features = false, features = ["std", "swash"] }
 html5gum = { version = "0.8", default-features = false }
 encoding_rs = "0.8"

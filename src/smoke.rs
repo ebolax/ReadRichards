@@ -326,7 +326,7 @@ pub(super) fn run(app: &NSApplication, delegate: &Delegate) {
     check_text_documents(app, delegate, window, dir.path());
     file_drop::check(delegate, &url);
     println!(
-        "AppKit smoke test passed: DOC, DOCX, ODT, EPUB, MOBI, AZW3, RTF, TXT, CBZ, CBR, CB7, Settings, interface fonts and live language switching, last document folder, reader settings, horizontal scrolling, spreads, wide sheets, library, file drops, Escape, direct open, arrow and paging keys, mouse pan, zoom and mixed-size page fit, multi-PDF import, context menus, removal and cancellation, filters, favorites, hidden items, covers, navigation, selection, search, replacement, failed open, JSON settings and SQLite resume."
+        "AppKit smoke test passed: DOC, DOCX, ODT, EPUB, MOBI, AZW3, FB2, RTF, TXT, CBZ, CBR, CB7, Settings, interface fonts and live language switching, last document folder, reader settings, horizontal scrolling, spreads, wide sheets, library, file drops, Escape, direct open, arrow and paging keys, mouse pan, zoom and mixed-size page fit, multi-PDF import, context menus, removal and cancellation, filters, favorites, hidden items, covers, navigation, selection, search, replacement, failed open, JSON settings and SQLite resume."
     );
 }
 
@@ -338,8 +338,8 @@ fn check_comics(
 ) {
     for panel in [delegate.open_panel(), delegate.add_panel()] {
         let types = panel.allowedContentTypes().to_vec();
-        assert_eq!(types.len(), 12);
-        for extension in ["mobi", "azw3"] {
+        assert_eq!(types.len(), 13);
+        for extension in ["mobi", "azw3", "fb2"] {
             assert!(types.iter().any(|ty| {
                 ty.preferredFilenameExtension()
                     .is_some_and(|ext| ext.to_string() == extension)
@@ -474,7 +474,9 @@ fn check_text_documents(
     );
     assert!(reader::cover(&renamed).is_none());
 
-    for ext in ["doc", "docx", "odt", "epub", "mobi", "azw3", "rtf", "txt"] {
+    for ext in [
+        "doc", "docx", "odt", "epub", "mobi", "azw3", "fb2", "rtf", "txt",
+    ] {
         let path = dir.join(format!("Document.{}", ext.to_ascii_uppercase()));
         let original = if ext == "txt" {
             format!("Lorem ipsum\n{}Lorem ipsum\nid sapien\n", txt.repeat(14)).into_bytes()

@@ -85,6 +85,7 @@ cat > "$contents/Info.plist" <<PLIST
         <string>org.idpf.epub-container</string>
         <string>com.mobipocket.mobi</string>
         <string>org.ebolax.readrichards.azw3</string>
+        <string>org.ebolax.readrichards.fb2</string>
         <string>public.rtf</string>
         <string>public.plain-text</string>
       </array>
@@ -92,6 +93,13 @@ cat > "$contents/Info.plist" <<PLIST
   </array>
   <key>UTImportedTypeDeclarations</key>
   <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>org.ebolax.readrichards.fb2</string>
+      <key>UTTypeDescription</key><string>FictionBook 2 ebook</string>
+      <key>UTTypeConformsTo</key><array><string>public.xml</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict><key>public.filename-extension</key><array><string>fb2</string></array></dict>
+    </dict>
     <dict>
       <key>UTTypeIdentifier</key><string>org.ebolax.readrichards.azw3</string>
       <key>UTTypeDescription</key><string>Kindle Format 8 ebook</string>

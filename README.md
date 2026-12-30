@@ -2,102 +2,77 @@
 
 <img src="assets/ReadRichards.png" width="128" alt="ReadRichards app icon">
 
-ReadRichards is a native reader for documents, ebooks (EPUB, MOBI and AZW3) and comics for **Apple Silicon Macs running macOS 14 Sonoma or later**. Open a local file for a single session or add it to your Library to pick up where you left off. Your files stay in their original locations.
+ReadRichards is a native document, ebook and comic reader for **Apple Silicon Macs running macOS 14 Sonoma or later**. Open a file for a single session or add it to your Library to save your progress. Your files stay in their original locations.
 
 <a href="https://buymeacoffee.com/ebolax" target="_blank">
   <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="45">
 </a>
-<p></p>
-
-[Features](#features) · [Install with Homebrew](#install-with-homebrew) · [First launch and Gatekeeper](#first-launch-and-gatekeeper) · [Getting started](#getting-started) · [Supported formats](#supported-formats) · [EPUB books](#epub-books) · [MOBI books](#mobi-books) · [AZW3 books](#azw3-books) · [Library](#library) · [Reading modes](#reading-modes) · [Keyboard and mouse](#keyboard-and-mouse) · [Appearance and language](#appearance-and-language) · [Build and run](#build-and-run)
+[Install](#install-with-homebrew) · [Getting started](#getting-started) · [Formats](#supported-formats) · [Library](#library) · [Reader](#reader) · [Shortcuts](#keyboard-and-mouse) · [Settings](#appearance-and-language) · [Build](#build-and-run)
 
 ## Features
 
-- **Twelve file formats** — Read PDF, DOC, DOCX, ODT, EPUB, MOBI, AZW3, RTF and TXT documents, or open CBZ, CBR and CB7 comics without unpacking them.
-- **Drag and drop** — Drop files from Finder onto Library to add them, or drop one file onto Reader to open it without adding it.
-- **Personal library** — Browse covers, search by filename or path, mark favorites and hide books from the main collection.
-- **Automatic resume** — Return to the last page you read in each Library book, even after restarting the app.
-- **Four reading modes** — View single pages or two-page spreads, or scroll continuously up and down or side to side.
-- **Manga and wide pages** — Read right to left, remove gaps between pages and split or rotate wide artwork.
-- **Text search and selection** — Find and select text in PDFs, Word documents, ODT, EPUB, MOBI, AZW3, RTF and TXT files. Apple’s Live Text can also recognize text in some scanned PDFs.
+- **13 formats** — Read PDF, DOC, DOCX, ODT, RTF and TXT documents, EPUB, MOBI, AZW3 and FB2 ebooks, and CBZ, CBR and CB7 comics.
+- **Personal library** — Browse covers, filter by filename or path, mark favorites, hide books and resume at your saved page.
+- **Drag and drop** — Drop files onto Library to add them or a single file onto Reader to open it.
+- **Four reading modes** — Read single pages or spreads, or scroll vertically or horizontally. For manga, choose right-to-left reading and split wide pages.
+- **Search and selection** — Find and copy text in documents and ebooks. Apple’s Live Text can also recognize text in some scanned PDFs.
 - **Reading controls** — Turn pages with the keyboard, pan and zoom with the mouse, or fit pages to the window.
-- **Appearance and language** — Choose a light or dark theme, change the interface font and switch between English, Turkish, German, Spanish and French.
-
-## Install with Homebrew
-
-ReadRichards is available through Homebrew for macOS on Apple Silicon.
-
-**Optional:** To [trust only the ReadRichards cask](https://docs.brew.sh/Tap-Trust)
-before installing it, run this command. You can skip this step because the install
-command below already grants the same trust.
-
-```bash
-brew tap ebolax/tap
-brew trust ebolax/tap
-brew install --cask readrichards
-```
-
-To install ReadRichards:
-
-```bash
-brew install --cask ebolax/tap/readrichards
-```
-
-To upgrade to the latest available release:
-
-```bash
-brew upgrade --cask ebolax/tap/readrichards
-```
-
-To uninstall:
-
-```bash
-brew uninstall --cask ebolax/tap/readrichards
-```
-
-## First launch and Gatekeeper
-
-The [packaging script](scripts/build.sh) signs `ReadRichards.app` with an ad hoc signature and skips Apple notarization. Gatekeeper may block the first launch of a downloaded copy.
-
-1. If you downloaded the DMG, open it and drag **ReadRichards** onto the **Applications** shortcut. For the ZIP, extract it and move `ReadRichards.app` to **Applications**. If you installed with Homebrew, skip this step.
-2. Open **ReadRichards** from **Applications** in Finder. If it opens, you're done.
-3. If macOS says it cannot verify the developer or check the app for malicious software, dismiss the alert. Continue only if you trust the source and are sure the app is intact.
-4. Go to **System Settings → Privacy & Security**. Under **Security**, find the notice for ReadRichards and click **Open Anyway**.
-5. Authenticate if prompted and confirm **Open**. macOS remembers the exception for this copy of ReadRichards.
-
-**If macOS says the app is damaged or will harm your Mac, stop.** Do not override that warning. See Apple’s [Safely open apps on your Mac](https://support.apple.com/en-us/102445) for guidance.
-
-### Terminal alternative
-
-For a trusted copy that triggered only the verification warning in step 3, you can remove the quarantine attribute from ReadRichards and its contents, then open the app again in Finder.
-
-```sh
-xattr -dr com.apple.quarantine "/Applications/ReadRichards.app"
-```
-
-If you installed ReadRichards elsewhere, use the full path to `ReadRichards.app`. This command does not verify, sign or notarize the app.
+- **Appearance and language** — Choose a theme and interface font. Switch between English, Turkish, German, Spanish and French.
 
 [![ReadRichards Library](screenshot3.png)](screenshot3.png)
 
+## Install with Homebrew
+
+Install the [ReadRichards cask](https://github.com/ebolax/homebrew-tap/blob/main/Casks/readrichards.rb) with [Homebrew](https://brew.sh/).
+
+```sh
+brew install --cask ebolax/tap/readrichards
+```
+
+The fully qualified name [grants trust to this cask](https://docs.brew.sh/Tap-Trust). You can install it without granting trust to the entire tap.
+
+| Task | Command |
+| --- | --- |
+| Upgrade | `brew upgrade --cask ebolax/tap/readrichards` |
+| Uninstall | `brew uninstall --cask ebolax/tap/readrichards` |
+
+### Install from a DMG or ZIP
+
+Download the Apple Silicon DMG or ZIP from [GitHub Releases](https://github.com/ebolax/ReadRichards/releases/latest). Open the DMG and drag **ReadRichards** onto the **Applications** shortcut, or extract the ZIP and move `ReadRichards.app` to **Applications**.
+
+This README describes the current source tree. The Homebrew cask and published releases may have fewer features. To try the current source, see [Build and run](#build-and-run).
+
+## First launch and Gatekeeper
+
+The [packaging script](scripts/build.sh) signs `ReadRichards.app` with an ad hoc signature and skips Apple notarization. Gatekeeper may block a downloaded copy on first launch.
+
+1. Open **ReadRichards** from **Applications** in Finder. If it opens, you’re done.
+2. If macOS cannot verify the developer or check the app for malicious software, dismiss the alert. Continue only if you trust the source and are confident the app is intact.
+3. Open **System Settings → Privacy & Security**. Under **Security**, find the notice for ReadRichards and click **Open Anyway**.
+4. Authenticate if prompted and confirm **Open**.
+
+**If macOS says the app is damaged or will harm your Mac, stop.** Do not override that warning. See Apple’s [Safely open apps on your Mac](https://support.apple.com/en-us/102445) for guidance.
+
 ## Getting started
 
-ReadRichards opens to **Home**. Choose how you want to read a document.
+ReadRichards starts on **Home**. Choose where to open or add a file based on whether you want to keep your place.
 
-- **Open Document (⌘O)** opens one file immediately. Opening a file from Finder works the same way. If the file is already in your Library, Reader resumes at the saved page. Otherwise, you can read it without creating a Library entry.
-- **Add to Library (⇧⌘O)** adds one or more files without opening them. Double-click a cover to start reading. ReadRichards saves your page automatically.
-- **Add to Library** in Reader saves the open document and your current page. Use it if you decide to keep reading a file you opened with ⌘O.
+| Action | What happens |
+| --- | --- |
+| **Open Document** (⌘O) or open from Finder | Open one file. A Library book resumes at its saved page. An unlisted file stays out of the Library. |
+| **Add to Library** (⇧⌘O) or drop files onto Library | Add one or more files without opening them. Double-click a cover to start reading. |
+| Drop a file onto Reader | Replace the current document using the same rules as ⌘O. Dropping multiple files leaves the current document open. |
+| Click **Add to Library** in Reader | Save the open file’s path and current page. This button appears only for unlisted files. |
 
-You can also drag files from Finder. Drop one or more documents onto **Library** to add them without opening them. In **Reader**, drop a single document to replace the current one. A book already in your Library resumes at its saved page. An unlisted file stays out of the Library unless you click **Add to Library**. Dropping multiple files onto Reader leaves the current document open.
+For example, open a new comic with **⌘O**, turn to page 3 and click **Add to Library**. Press **Esc**, then double-click its cover. Reader resumes on page 3.
 
-Press **Esc** to return to your Library. If the document search field has focus, the first **Esc** returns focus to the document. Closing the main window quits the app.
-
-For example, open a comic with ⌘O, turn to page 3 and click **Add to Library**. Press Esc, then double-click its cover. Reader opens on page 3.
+Press **Esc** to return to Library. If the search field has focus, press **Esc** once to leave the field and again to return to Library. Closing the main window quits the app.
 
 [![ReadRichards Reader](screenshot1.png)](screenshot1.png)
 
 ## Supported formats
 
-You can read one local, unencrypted document at a time. All twelve formats support the four [reading modes](#reading-modes), cover thumbnails and saved progress in the Library.
+You can read one local, unencrypted document at a time. All thirteen formats support the four [reading modes](#reading-modes), cover thumbnails and saved progress in the Library.
 
 | Format | What to expect |
 | --- | --- |
@@ -107,6 +82,7 @@ You can read one local, unencrypted document at a time. All twelve formats suppo
 | **EPUB** | Read DRM-free ebooks in chapter order, search across chapters and select text. See [EPUB books](#epub-books) for layout details. |
 | **MOBI** | Read classic DRM-free Mobipocket books with text and embedded images. See [MOBI books](#mobi-books) for compatibility. |
 | **AZW3** | Read DRM-free Kindle Format 8 books with embedded raster images. See [AZW3 books](#azw3-books) for compatibility. |
+| **FB2** | Read uncompressed FictionBook 2 books with nested sections, notes and embedded images. See [FB2 books](#fb2-books). |
 | **RTF** | Read formatted text, including older RTF files with Turkish characters. |
 | **TXT** | A fixed-width font preserves indentation and displays markup literally. Use UTF-8 (with or without a byte order mark) or UTF-16 with a byte order mark. |
 | **CBZ, CBR, CB7** | Read comics in ZIP, RAR or 7-Zip archives without unpacking them. Pages are images, so text search, selection and copying are unavailable. |
@@ -115,39 +91,49 @@ You can read one local, unencrypted document at a time. All twelve formats suppo
 
 ReadRichards uses macOS TextKit to lay out DOC, DOCX, ODT, RTF and TXT files on A4 pages. Zooming or resizing the window keeps page numbers stable. Page breaks and fonts may differ from the original application. Complex tables, fields, charts and embedded objects may change or be omitted.
 
+### Ebook layout
+
+EPUB, MOBI, AZW3 and FB2 share a [Rust layout engine](src/reader/paged/ebook.rs). It uses `cosmic-text` for shaping and line breaks and Swash for drawing glyphs. Pages keep their A4 dimensions when you zoom or resize the window. The reader displays embedded raster images, simplifies publisher styling and skips scripts and remote resources.
+
+The Library uses the first rendered page for EPUB. For MOBI, AZW3 and FB2, it uses the embedded cover when available and falls back to the first rendered page.
+
+ReadRichards saves a page number. If an update changes the page breaks, use **⌘F** to find a phrase near your previous position.
+
 ### EPUB books
 
-Open a DRM-free `.epub` file with **⌘O** or drop it onto Reader. To save your place, click **Add to Library** while reading. You can also drop the book directly onto Library and double-click its cover to start reading.
+ReadRichards follows the book’s reading order, skips chapters marked as non-linear and reads UTF-8 XHTML. It handles named characters such as `&ldquo;` and `&rdquo;` in EPUB 2 books. Fixed-layout books may look different from the publisher’s design.
 
-ReadRichards uses its own Rust layout engine for EPUB. It follows the book’s reading order and lays out UTF-8 XHTML chapters with headings, paragraphs and embedded raster images. The engine uses `cosmic-text` for text shaping and line breaks and Swash for drawing glyphs. The Library cover shows the first rendered page.
-
-Pages keep their A4 dimensions as you zoom or resize the window. Drag across text and press **⌘C** to copy it. **⌘A** selects the current page when the book has focus.
-
-**Returning to a book opened in an earlier version?** The Library saves a page number. The new engine can break lines and pages differently, so the same page number may show a different passage. Use **⌘F** to find a phrase near your previous position.
-
-**Try it with [sample.epub](samples/sample.epub).** Press **⌘F**, type `artificial intelligence` and press Return. The match takes you to the last chapter. You can select and copy text from any chapter.
-
-**Compatibility** — ReadRichards handles named characters such as `&ldquo;` and `&rdquo;` in EPUB 2 books locally. It skips supplementary chapters marked as non-linear, ignores scripts and remote resources, and uses a simplified layout that may differ from the publisher’s CSS or fixed page design.
-
-**Import limits** — The archive can contain up to 20,000 entries and be up to 512 MiB. The reader can load up to 128 MiB of decompressed resources, with limits of 8 MiB per chapter and 32 MiB per embedded image.
+Try searching [sample.epub](samples/sample.epub) for `artificial intelligence` to reach the last chapter.
 
 ### MOBI books
 
-Open a classic DRM-free `.mobi` file with **⌘O** or drop it onto the Library to save your progress. MOBI and EPUB share the same Rust layout engine. ReadRichards keeps headings, paragraphs, explicit page breaks and embedded raster images. The Library uses the embedded cover when available and falls back to the first rendered page.
+Classic Mobipocket books can use UTF-8 or Windows-1252. For compatible hybrid books, ReadRichards reads the classic MOBI section. Standalone Kindle Format 8 files use the [AZW3 reader](#azw3-books).
 
-**Try it with [sample.mobi](samples/sample.mobi).** Search for `declaração dos direitos humanos` with **⌘F** to jump to the Portuguese text. Drag across a line and press **⌘C** to copy it.
-
-**Compatibility** — Classic MOBI text can be uncompressed or PalmDOC-compressed and encoded in UTF-8 or Windows-1252. The reader uses the classic section of compatible hybrid books. For standalone Kindle Format 8 books, see [AZW3 books](#azw3-books). HUFF/CDIC compression and encrypted books are unsupported. The reader ignores scripts and external images. Original fonts and styling may differ.
-
-**Import limits** — Files can be up to 256 MiB, with up to 16 million bytes of decompressed markup and 8 million bytes of extracted text. Each embedded image can be up to 32 MiB.
+Try searching [sample.mobi](samples/sample.mobi) for `declaração dos direitos humanos` to reach the Portuguese text.
 
 ### AZW3 books
 
-Open a DRM-free `.azw3` file with **⌘O** or drop it onto the Library to save your progress. ReadRichards reconstructs each chapter from the Kindle Format 8 (KF8) indexes, resolves embedded raster images and starts each section on a new page. AZW3 shares the Rust layout engine with EPUB and MOBI.
+ReadRichards reconstructs chapters from standalone Kindle Format 8 (KF8) books with indexed UTF-8 text. Each section starts on a new page. The reader skips embedded fonts and publisher stylesheets.
 
-**Try it with [sample.azw3](samples/sample.azw3).** Press **⌘F** and search for `Alice's Evidence` to reach Chapter XII of *Alice’s Adventures in Wonderland*.
+Both MOBI and AZW3 support uncompressed and PalmDOC-compressed text. HUFF/CDIC compression, DRM and fixed-layout rendering are unsupported.
 
-**Compatibility** — ReadRichards supports standalone KF8 books with indexed UTF-8 text, either uncompressed or compressed with PalmDOC. The [MOBI import limits](#mobi-books) also apply. The reader uses simplified formatting and skips publisher stylesheets, embedded fonts and scripts. DRM, HUFF/CDIC compression and fixed-layout rendering are unsupported.
+Try searching [sample.azw3](samples/sample.azw3) for `Alice's Evidence` to reach Chapter XII of *Alice’s Adventures in Wonderland*.
+
+### FB2 books
+
+ReadRichards reads uncompressed FictionBook 2 XML in document order, including nested sections, verse and additional bodies such as notes. Each top-level section after the first starts on a new page. Supported encodings include UTF-8 and explicitly declared Windows-1251. For `.fb2.zip` archives, extract the `.fb2` file before opening it.
+
+To try search in [sample.fb2](samples/sample.fb2), select a word that appears more than once and press **⌘E**. Use **⌘G** and **⇧⌘G** to move between matches.
+
+### Ebook import limits
+
+| Format | Maximum file size | Content limits |
+| --- | --- | --- |
+| EPUB | 512 MiB | 20,000 entries, 128 MiB of decompressed resources read, 8 MiB per chapter |
+| MOBI, AZW3 | 256 MiB | 16 million bytes of decompressed markup |
+| FB2 | 64 MiB | 200,000 XML nodes |
+
+All four formats limit extracted text to 8 million bytes and individual embedded images to 32 MiB. For FB2, the image limit applies after Base64 decoding.
 
 ### Comic archives
 
@@ -169,7 +155,7 @@ Use a single unencrypted archive containing JPEG, PNG, GIF, WebP, BMP or TIFF im
 
 **Search your library** filters the current collection by filename or path as you type. Switching collections clears the search. To search inside an open document, press **⌘F**.
 
-The grid shows **24 books per page**. Scroll to see the remaining rows. When there are more than 24 results, use **Next** and **Previous** to move between pages.
+The grid shows **up to 24 books per page**. Scroll to see the remaining rows. When there are more than 24 results, use **Next** and **Previous** to move between pages.
 
 Select a cover to see the full title, reading progress, last opened date and file location. Right-click a cover or title to act on that book, even when another book is selected.
 
@@ -194,19 +180,21 @@ Choose a mode in the toolbar or in **Reader Settings**. Use the page slider or p
 
 | Mode | How it works |
 | --- | --- |
-| **Single page** | Read one page at a time. If a page fits vertically, scrolling turns the page immediately. |
+| **Single page** | Read one page at a time. Use the arrow keys to turn pages even when zoomed in. |
 | **Spreads** | Read the cover alone, then pages 2–3, 4–5 and so on. Wide pages stand alone and pairing resumes afterward. |
 | **Horizontal** | Read a continuous row of pages. Scroll down to advance, scroll up to go back or swipe horizontally on a trackpad. |
 | **Continuous** | Scroll vertically through the document. This is the default mode. |
 
-**For manga**, try **Horizontal** with **Direction → Right to left** and **Fit → Smart**. Page 1 starts on the right. Scroll down to bring page 2 into view from the left. Turn off **Page gap** for a seamless row.
+**For manga**, try **Horizontal** with **Direction** set to **← Right** and **Fit → Smart**. Page 1 starts on the right. Scroll down to bring page 2 into view from the left. Turn off **Page gap** for a seamless row.
 
-**For enlarged pages**, use the wheel to read down the page in Single page or Spreads. Once you reach the bottom, scroll again to advance. Scroll up at the top to go back. You can also use the navigation keys to turn pages directly.
+**For enlarged documents other than PDFs**, use the wheel to read down the page in Single page or Spreads. Once you reach the bottom, scroll again to advance. Scroll up at the top to go back. PDFs use PDFKit’s native vertical scrolling. The navigation keys work across formats.
 
 ### Keyboard and mouse
 
 | Action | Shortcut or control |
 | --- | --- |
+| Open a document | ⌘O |
+| Add files from Library | ⇧⌘O |
 | Open app Settings | ⌘, |
 | Return to Library | Esc (twice when the document search field has focus) |
 | Next page or layout step | →, ↓, Page Down or ⌘] |
@@ -237,8 +225,8 @@ Reader preferences apply across documents and launches. Each Library book keeps 
 | Setting | Behavior |
 | --- | --- |
 | **Page gap** | Adjust the space between pages or turn it off for uninterrupted scrolling. |
-| **Direction** | Auto follows the PDF’s reading direction when available and otherwise starts on the left. Choose **Right to left** to reverse the page order in Spreads and Horizontal, the slider and the toolbar arrows. |
-| **Fit** | Smart fits the page height in Horizontal, the width in Continuous and the full page or spread in paginated modes. Choose **Page**, **Width** or **Height** to override it. |
+| **Direction** | Auto follows the PDF’s reading direction when available and otherwise starts on the left. Choose **← Right** to reverse the page order in Spreads and Horizontal, the slider and the toolbar arrows. |
+| **Fit** | **Smart** fits the width for split pages and Continuous mode, the height in Horizontal mode and the full page or spread otherwise. Choose **Page**, **Width** or **Height** to override it. |
 | **Zoom** | Zoom from 25% to 500% relative to the selected fit. |
 | **Trim margins** | Enlarge the page slightly to reduce visible margins. |
 | **Wide pages** | Keep the full page, split it into two reading steps or rotate it clockwise. |
@@ -247,13 +235,13 @@ Reader preferences apply across documents and launches. Each Library book keeps 
 
 ### Text search and Live Text
 
-Press **⌘F** in a PDF, DOC, DOCX, ODT, EPUB, MOBI, AZW3, RTF or TXT document, enter a word or phrase and press Return. Search ignores case and highlights matches. The search field keeps focus so you can edit your query, press **Return** again for the next match or **⇧Return** for the previous one. Keypad Enter works the same way.
+In any supported document or ebook, press **⌘F**, enter a word or phrase and press **Return**. Comic archives have no text search. Search ignores case and highlights matches. The search field keeps focus so you can edit your query, press **Return** again for the next match or **⇧Return** for the previous one. Keypad Enter works the same way.
 
 With ten matches, the counter starts at `1 / 10`. Press **⇧Return** to wrap to `10 / 10`, then **Return** to go back to `1 / 10`. In PDFs, a plus sign after the result count means the search is still running.
 
 Press **Esc** to return focus to the document. Your search text and highlights stay visible. **⌘G** and **⇧⌘G** still move between matches. Press **Esc** again to return to the Library.
 
-**Live Text is available only in PDFs.** Depending on the scan, you may be able to search for a printed word even when the page has no embedded text. In DOC, DOCX, ODT, EPUB, MOBI, AZW3, RTF and TXT files, search covers only imported text. For example, a word in an ODT paragraph is searchable, but the same word inside an embedded image is not.
+**Live Text is available only in PDFs.** Depending on the scan, you may be able to search for a printed word even when the page has no embedded text. In other searchable formats, search covers only imported text. For example, a word in an ODT paragraph is searchable, but the same word inside an embedded image is not.
 
 ## Appearance and language
 
@@ -271,7 +259,7 @@ ReadRichards stores its data in `~/Library/Application Support/org.ebolax.readri
 
 - **`settings.json`** stores window size and position, appearance, font, language, Reader preferences and the last opened file path.
 - **`Covers/`** stores cover thumbnails. To clear the cache, quit ReadRichards and delete only this folder. Library recreates covers as needed.
-- **`library.sqlite3`** stores file paths, reading progress, favorites and hidden status. Your files stay in their original locations.
+- **`library.sqlite3`** stores file paths, page counts, reading progress, last-opened times, favorites and hidden status. Your files stay in their original locations.
 
 ## Build and run
 
@@ -289,12 +277,12 @@ The first command opens Library Home. The second registers the supplied document
 Cargo launches are quiet by default. The [runner](scripts/run-reader.sh) suppresses both application output streams, including runtime errors and messages from PDFKit, Vision and Core Graphics. Build errors remain visible. Pass `--logs` after Cargo’s `--` separator when investigating a problem.
 
 ```sh
-cargo run --bin readrichards -- --logs
-cargo run --bin readrichards -- --logs "/path/to/document.pdf"
-cargo run -v --bin readrichards -- --logs
+cargo run --locked --bin readrichards -- --logs
+cargo run --locked --bin readrichards -- --logs "/path/to/document.pdf"
+cargo run --locked -v --bin readrichards -- --logs
 ```
 
-The last command also enables verbose Cargo output. You can also set `READRICHARDS_RAW_LOGS=1` to show application logs.
+The last command also enables verbose Cargo output. Setting `READRICHARDS_RAW_LOGS=1` has the same effect as `--logs`. The runner leaves test output visible.
 
 ### Development checks
 
@@ -306,11 +294,17 @@ cargo build --locked --bin readrichards
 cargo test --locked
 ```
 
-The [AppKit smoke test](src/smoke.rs) requires a graphical macOS session and uses generated PDFs, temporary copies of the Word, ODT, EPUB, MOBI, AZW3, RTF, TXT and comic samples, settings and a database. The invalid-file test can produce a Core Graphics warning even when the test passes.
+The [AppKit smoke test](src/smoke.rs) requires a graphical macOS session. It uses generated PDFs, temporary copies of sample files, disposable settings and a temporary database. The invalid PDF test can produce a Core Graphics warning even when it passes. If you replace a sample, check the expected text and page numbers in [Reader tests](src/reader/smoke.rs).
 
 ### Sample documents
 
-The [samples/](samples/) folder contains documents for manual testing. Press **⌘O** and choose [sample.pdf](samples/sample.pdf), [sample.doc](samples/sample.doc), [sample.docx](samples/sample.docx), [sample.odt](samples/sample.odt), [sample.epub](samples/sample.epub), [sample.mobi](samples/sample.mobi), [sample.azw3](samples/sample.azw3), [sample.rtf](samples/sample.rtf), [sample.txt](samples/sample.txt), [sample.cbz](samples/sample.cbz), [sample.cbr](samples/sample.cbr) or [sample.cb7](samples/sample.cb7) to try Reader without adding the file to your Library. Each comic sample contains four pages.
+Press **⌘O** and choose a file from [samples/](samples/) to try Reader without adding it to your Library.
+
+| Category | Sample files |
+| --- | --- |
+| Documents | [PDF](samples/sample.pdf), [DOC](samples/sample.doc), [DOCX](samples/sample.docx), [ODT](samples/sample.odt), [RTF](samples/sample.rtf), [TXT](samples/sample.txt) |
+| Ebooks | [EPUB](samples/sample.epub), [MOBI](samples/sample.mobi), [AZW3](samples/sample.azw3), [FB2](samples/sample.fb2) |
+| Comics | [CBZ](samples/sample.cbz), [CBR](samples/sample.cbr), [CB7](samples/sample.cb7) |
 
 ### Interface translations
 
@@ -338,27 +332,28 @@ The script includes the app and font licenses and verifies the ad hoc signature,
 
 Use [release.sh](scripts/release.sh) from a clean `main` checkout with push access to `ebolax/ReadRichards`. Authenticate the GitHub CLI with `gh auth login` and run the [development checks](#development-checks) first. Review third-party licenses before publishing.
 
-**Running this command publishes a release.** For example, to publish version 0.4.4, run `./scripts/release.sh 0.4.4`. To build local packages only, use `./scripts/build.sh`.
+**Running `./scripts/release.sh X.Y.Z` publishes a release.** Replace `X.Y.Z` with the intended stable version. For a local build, use [`./scripts/build.sh`](#local-packaging).
 
-The script accepts a stable `X.Y.Z` version. If the version changes, it updates and commits `Cargo.toml` and `Cargo.lock`. It then builds the ARM64 packages, pushes `main` and the `vX.Y.Z` tag atomically to `origin`, and publishes the DMG and ZIP as the latest GitHub release. The release uses the same ad hoc signature as the local build.
+The script rejects prereleases and versions older than the current package version. If the version changes, it updates and commits `Cargo.toml` and `Cargo.lock`. It then builds the ARM64 packages, pushes `main` and the `vX.Y.Z` tag atomically to `origin`, and publishes the DMG and ZIP as the latest GitHub release. The release uses the same ad hoc signature as the local build.
 
 For 0.x releases, GitHub generates the release notes. Starting with 1.0.0, add and commit one non-empty `## X.Y.Z` section in `CHANGELOG.md` before running the script. If a push or upload fails, check GitHub for an existing release before retrying. The script can reuse a tag pointing to the same commit.
 
 ## Version and cache maintenance
 
-Run these commands from the repository root on macOS.
+Run these checks from the repository root. They leave build artifacts intact.
 
 ```sh
 ./scripts/set-version.sh                 # Print the current package version
 ./scripts/set-version.sh --check         # Check Cargo.toml and Cargo.lock
 ./scripts/target-diet.sh --report        # Estimate eligible cache size
 ./scripts/target-diet.sh --dry-run       # List candidates without deleting files
-./scripts/target-diet.sh --keep 2        # Prune older copies, retaining two per group
 ```
 
-To update `Cargo.toml` and `Cargo.lock` together, pass a version or prerelease identifier to `./scripts/set-version.sh`. The script uses the local Cargo cache. Run `cargo fetch --locked` first if that cache is empty. Run `./scripts/build.sh` separately to build the app and archives.
+To update `Cargo.toml` and `Cargo.lock` together, pass a complete version such as `1.0.0-beta.1` to `./scripts/set-version.sh`. The script uses the local Cargo cache. Run `cargo fetch --locked` first if the cache is empty. Run `./scripts/build.sh` separately to build the app and archives.
 
-Stop builds before pruning. Without arguments, the cache script deletes older copies and keeps the newest hash per group plus entries written within two minutes. Use `--all` to delete the entire debug and release profiles, including the Apple Silicon target profiles. Both preview flags work with `--all`. Packages in `artifacts/` are preserved.
+**Stop builds before pruning.** Running `./scripts/target-diet.sh` without arguments deletes older cache entries. It keeps the newest hash per group and entries written within the last two minutes. Use `--keep 2` to retain two hashes per group.
+
+The `--all` option deletes the entire debug and release profiles, including the Apple Silicon target profiles. Preview it with `./scripts/target-diet.sh --all --dry-run` or `--all --report`. Packages in `artifacts/` are preserved.
 
 ## License
 

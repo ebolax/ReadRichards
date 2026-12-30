@@ -886,7 +886,7 @@ impl Reader {
         self.go(1);
         doc.view().display();
         assert!(doc.select_page_text());
-        let (first, repeated, late) = if format == "azw3" {
+        let (first, repeated, late) = if matches!(format, "azw3" | "fb2") {
             (
                 "Alice's Adventures In Wonderland",
                 "ALICE",
@@ -904,7 +904,7 @@ impl Reader {
             ("Lorem ipsum", "LOREM", "id sapien")
         };
         assert!(doc.selected_text().unwrap().contains(first));
-        if matches!(format, "epub" | "mobi" | "azw3") {
+        if matches!(format, "epub" | "mobi" | "azw3" | "fb2") {
             paged::check_ebook_selection(doc.focus_view(), first);
         }
         let window = doc.view().window().unwrap();

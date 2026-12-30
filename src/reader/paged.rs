@@ -2,6 +2,7 @@
 mod archive;
 mod ebook;
 mod epub;
+mod fb2;
 mod mobi;
 mod text;
 use super::{
@@ -29,12 +30,16 @@ use std::{
 };
 use text::TextDocument;
 
+fn is_ebook(format: &str) -> bool {
+    matches!(format, "epub" | "mobi" | "azw3" | "fb2")
+}
+
 fn is_text(format: &str) -> bool {
     matches!(format, "doc" | "docx" | "odt" | "rtf" | "txt")
 }
 
 pub(super) fn count(path: &Path, format: &str) -> Result<usize, &'static str> {
-    if matches!(format, "epub" | "mobi" | "azw3") {
+    if is_ebook(format) {
         return Ok(ebook::Ebook::open(path, format)?.count());
     }
     if is_text(format) {
@@ -60,10 +65,13 @@ impl Content {
 }
 
 pub(super) fn cover(path: &Path, format: &str) -> Option<Retained<NSImage>> {
-    if matches!(format, "epub" | "mobi" | "azw3") {
-        if matches!(format, "mobi" | "azw3")
-            && let Some(image) = mobi::cover(path, format)
-        {
+    if is_ebook(format) {
+        let embedded = match format {
+            "mobi" | "azw3" => mobi::cover(path, format),
+            "fb2" => fb2::cover(path),
+            _ => None,
+        };
+        if let Some(image) = embedded {
             return Some(thumbnail(image));
         }
         return Some(ebook::Ebook::open(path, format).ok()?.cover());
@@ -357,7 +365,7 @@ impl Paged {
         format: &str,
         area: NSRect,
     ) -> Result<Self, &'static str> {
-        let content = if matches!(format, "epub" | "mobi" | "azw3") {
+        let content = if is_ebook(format) {
             Content::Ebook(Box::new(ebook::Ebook::open(path, format)?))
         } else if is_text(format) {
             Content::Text(TextDocument::open(path, format)?)
@@ -757,6 +765,7 @@ pub(super) fn check_archive(mtm: MainThreadMarker) {
     }
     ebook::check_layout();
     epub::check_book(root);
+    fb2::check_book(root);
     mobi::check_book(root);
     let zip = |name: &str, files: &[&str]| {
         assert!(
