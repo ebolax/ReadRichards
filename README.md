@@ -44,7 +44,7 @@ This README describes the current source tree. The Homebrew cask and published r
 
 ## First launch and Gatekeeper
 
-The [packaging script](scripts/build.sh) signs `ReadRichards.app` with an ad hoc signature and skips Apple notarization. Gatekeeper may block a downloaded copy on first launch.
+The [packaging script](scripts/release.sh) signs `ReadRichards.app` with an ad hoc signature and skips Apple notarization. Gatekeeper may block a downloaded copy on first launch.
 
 1. Open **ReadRichards** from **Applications** in Finder. If it opens, you’re done.
 2. If macOS cannot verify the developer or check the app for malicious software, dismiss the alert. Continue only if you trust the source and are confident the app is intact.
@@ -314,10 +314,10 @@ To add a language, translate a copy of the English catalog in `locales/`, add it
 
 ## Local packaging
 
-Run the [packaging script](scripts/build.sh) from the repository root. Rebuilding replaces the current version’s outputs and preserves other versions.
+Run the [release script](scripts/release.sh) with `--dry-run` to build the current version locally. Specify the flag exactly once, before the version.
 
 ```sh
-./scripts/build.sh
+./scripts/release.sh --dry-run "$(./scripts/set-version.sh)"
 ```
 
 The script checks that the package versions in `Cargo.toml` and `Cargo.lock` agree, then runs a locked release build for `aarch64-apple-darwin`. It writes the following files to `artifacts/readrichards-<version>-macos-aarch64/`.
@@ -328,19 +328,31 @@ The script checks that the package versions in `Cargo.toml` and `Cargo.lock` agr
 
 The script includes the app and font licenses and verifies the ad hoc signature, ARM64 architecture and archives. Notarization and publication are separate steps.
 
+### Test another package version
+
+For example, build the current sources with version number `0.2.1` using a temporary copy.
+
+```sh
+./scripts/release.sh --dry-run 0.2.1
+```
+
+The build includes uncommitted source changes. An older version number does not check out historical code. **Dry runs and published builds use the same output directory.** Rebuilding replaces the app, DMG and ZIP for the requested version and preserves other versions.
+
+Dry runs check the package version and changelog, leave the original Cargo files unchanged and exit before any Git or GitHub operations. With `RC_REPACK=1`, the requested version must match the current package version.
+
 ## Publish a GitHub release
 
 Use [release.sh](scripts/release.sh) from a clean `main` checkout with push access to `ebolax/ReadRichards`. Authenticate the GitHub CLI with `gh auth login` and run the [development checks](#development-checks) first. Review third-party licenses before publishing.
 
-**Running `./scripts/release.sh X.Y.Z` publishes a release.** Replace `X.Y.Z` with the intended stable version. For a local build, use [`./scripts/build.sh`](#local-packaging).
+**Running `./scripts/release.sh X.Y.Z` publishes a release.** Replace `X.Y.Z` with the intended stable version. For a local build, use [`--dry-run`](#local-packaging).
 
-The script rejects prereleases and versions older than the current package version. If the version changes, it updates and commits `Cargo.toml` and `Cargo.lock`. It then builds the ARM64 packages, pushes `main` and the `vX.Y.Z` tag atomically to `origin`, and publishes the DMG and ZIP as the latest GitHub release. The release uses the same ad hoc signature as the local build.
+Publication rejects prereleases and versions older than the current package version. If the version changes, it updates and commits `Cargo.toml` and `Cargo.lock`. It then builds the ARM64 packages, pushes `main` and the `vX.Y.Z` tag atomically to `origin`, and publishes the DMG and ZIP as the latest GitHub release. The release uses the same ad hoc signature as the local build.
 
-For 0.x releases, GitHub generates the release notes. Starting with 1.0.0, add and commit one non-empty `## X.Y.Z` section in `CHANGELOG.md` before running the script. If a push or upload fails, check GitHub for an existing release before retrying. The script can reuse a tag pointing to the same commit.
+For 0.x releases, keep `CHANGELOG.md` empty. GitHub generates the release notes. Starting with 1.0.0, add and commit one non-empty `## X.Y.Z` section in `CHANGELOG.md` before running the script. If a push or upload fails, check GitHub for an existing release before retrying. The script can reuse a tag pointing to the same commit.
 
 ### Replace packages on an existing release
 
-Run `RC_REPACK=1 ./scripts/release.sh X.Y.Z` from a clean `main` checkout at the release commit. The package version must match `X.Y.Z`, the remote tag `vX.Y.Z` must point to HEAD and the GitHub release must already exist. The script rebuilds and uploads only the DMG and ZIP. It leaves the version, Git history, tags and release notes unchanged.
+Run `RC_REPACK=1 ./scripts/release.sh X.Y.Z` from a clean `main` checkout at the release commit. The package version must match `X.Y.Z`, the remote tag `vX.Y.Z` must point to HEAD and the GitHub release must already exist. The script rebuilds the packages and uploads the DMG first, then the ZIP. It leaves the version, Git history, tags and release notes unchanged.
 
 **Back up the existing packages first.** GitHub CLI's `--clobber` deletes matching assets before uploading replacements. If the upload fails, check both assets and rerun the same command to restore missing packages. Verify any published checksums after replacement.
 
@@ -355,7 +367,7 @@ Run these checks from the repository root. They leave build artifacts intact.
 ./scripts/target-diet.sh --dry-run       # List candidates without deleting files
 ```
 
-To update `Cargo.toml` and `Cargo.lock` together, pass a complete version such as `1.0.0-beta.1` to `./scripts/set-version.sh`. The script uses the local Cargo cache. Run `cargo fetch --locked` first if the cache is empty. Run `./scripts/build.sh` separately to build the app and archives.
+To update `Cargo.toml` and `Cargo.lock` together, pass a complete version such as `1.0.0-beta.1` to `./scripts/set-version.sh`. The script uses the local Cargo cache. Run `cargo fetch --locked` first if the cache is empty. Run `./scripts/release.sh` separately to build the app and archives.
 
 **Stop builds before pruning.** Running `./scripts/target-diet.sh` without arguments deletes older cache entries. It keeps the newest hash per group and entries written within the last two minutes. Use `--keep 2` to retain two hashes per group.
 

@@ -1,6 +1,6 @@
 [package]
 name = "readrichards"
-version = "0.5.4"
+version = "0.5.5"
 edition = "2024"
 rust-version = "1.101"
 description = "A native PDF, EPUB, MOBI, AZW3, FB2, Word, text and comic book reader for Apple Silicon Macs"

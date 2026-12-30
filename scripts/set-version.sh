@@ -1,5 +1,5 @@
 #!/bin/bash
-# Check or update the native Cargo package and lockfile.
+# Check or update the ReadRichards package and lockfile.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -51,7 +51,7 @@ if [[ "$check" == 1 ]]; then
     verify "${wanted:-$current}"
     tag=${RELEASE_TAG:-}
     if [[ "${GITHUB_REF_TYPE:-}" == tag ]]; then tag=$GITHUB_REF_NAME; fi
-    if [[ "$tag" == v* && "$tag" != "v$current" ]]; then
+    if [[ -n "$tag" && "$tag" != "v$current" ]]; then
         echo "Release tag $tag differs from v$current" >&2
         exit 1
     fi
@@ -66,7 +66,8 @@ rollback() {
     rm -rf "$backup"
 }
 trap rollback EXIT
-sed -i '' "/^\[package\]/,/^\[/ s/^version *= .*/version = \"$wanted\"/" Cargo.toml
+sed "/^\[package\]/,/^\[/ s/^version *= .*/version = \"$wanted\"/" Cargo.toml > "$backup/updated.toml"
+cat "$backup/updated.toml" > Cargo.toml
 cargo update --offline --workspace
 verify "$wanted"
 trap - EXIT
