@@ -7,7 +7,8 @@ ReadRichards is a native document, ebook and comic reader for **Apple Silicon Ma
 <a href="https://buymeacoffee.com/ebolax" target="_blank">
   <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="45">
 </a>
-[Install](#install-with-homebrew) · [Getting started](#getting-started) · [Formats](#supported-formats) · [Library](#library) · [Reader](#reader) · [Shortcuts](#keyboard-and-mouse) · [Settings](#appearance-and-language) · [Build](#build-and-run) · [Changelog](CHANGELOG.md)
+
+#
 
 ## Features
 
@@ -20,6 +21,8 @@ See the [1.0.0 release notes](CHANGELOG.md#100) for an overview of the first sta
 - **Search and selection** — Find and copy text in documents and ebooks. Apple’s Live Text can also recognize text in some scanned PDFs.
 - **Reading controls** — Turn pages with the keyboard, pan and zoom with the mouse, or fit pages to the window.
 - **Appearance and language** — Choose a theme and interface font. Switch between English, Turkish, German, Spanish and French.
+
+[Install](#install-with-homebrew) · [Getting started](#getting-started) · [Formats](#supported-formats) · [Library](#library) · [Reader](#reader) · [Shortcuts](#keyboard-and-mouse) · [Settings](#appearance-and-language) · [Build](#build-and-run) · [Changelog](CHANGELOG.md)
 
 [![ReadRichards Library](screenshot3.png)](screenshot3.png)
 
