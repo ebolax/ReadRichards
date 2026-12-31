@@ -8,8 +8,6 @@ ReadRichards is a native document, ebook and comic reader for **Apple Silicon Ma
   <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="45">
 </a>
 
-#
-
 ## Features
 
 See the [1.0.0 release notes](CHANGELOG.md#100) for an overview of the first stable release.
